@@ -30,8 +30,6 @@ class StoryCard extends StatelessWidget {
         ? rawDesc
         : 'Cùng khám phá câu chuyện kỳ thú với những bài học bổ ích và thú vị dành cho bé.';
 
-    final durationMinutes = (template.totalPageNumbers * 2).clamp(3, 15);
-
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
@@ -60,40 +58,6 @@ class StoryCard extends StatelessWidget {
                           size: 36,
                         ),
                       ),
-                    ),
-                  ),
-                ),
-
-                // Góc dưới trái: Thời lượng đọc
-                Positioned(
-                  bottom: 8,
-                  left: 8,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.surface.withValues(alpha: 0.95),
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(color: AppColors.outline, width: 0.8),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(
-                          Icons.timer_outlined,
-                          size: 12,
-                          color: AppColors.secondary,
-                        ),
-                        const SizedBox(width: 3),
-                        Text(
-                          '$durationMinutes phút',
-                          style: AppTypography.labelSm(
-                            color: AppColors.onSurface,
-                          ),
-                        ),
-                      ],
                     ),
                   ),
                 ),

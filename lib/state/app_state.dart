@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../models/models.dart';
 import '../services/api_client.dart';
 import '../services/child_profile_service.dart';
+import '../services/generated_story_service.dart';
 import '../services/story_service.dart';
 import '../services/auth_service.dart';
 import '../services/character_mapping_service.dart';
@@ -14,6 +15,7 @@ import '../services/char_type_service.dart';
 import '../services/content_report_service.dart';
 import '../services/reading_log_service.dart';
 import '../services/character_service.dart';
+import '../services/vocabulary_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/app_config.dart';
 
@@ -33,6 +35,7 @@ class AppState extends ChangeNotifier {
   int parentCredits =
       3690; // Parent balance for AI Vision (-30) & Character Gen (-150 / -50)
   bool isLoggedIn = false;
+  bool isInitializingSession = true;
   String? authToken;
   String? refreshToken;
   String userRole = 'Child'; // "Child", "Parent", "Admin", "ContentManager"
@@ -151,6 +154,10 @@ class AppState extends ChangeNotifier {
   // Story Templates & Education Themes loaded from API
   List<StoryTemplate> storyTemplates = [];
   List<EducationTheme> educationThemes = [];
+  List<EducationTheme> childAllowedThemes = [];
+  List<StoryTemplate> parentRecommendedStoryTemplates = [];
+  List<GeneratedStoryModel> childGeneratedStories = [];
+  final Map<String, String> generatedStoryIdByTemplateId = {};
   bool isLoadingStories = false;
   bool isLoadingStoryPages = false;
   String? storyLoadError;
@@ -385,8 +392,10 @@ class AppState extends ChangeNotifier {
     fetchCharTypes();
   }
 
-  /// Khôi phục phiên đăng nhập từ LocalStorage / SharedPreferences khi reload trang F5
+  /// Khôi phục phiên đăng nhập từ LocalStorage / SharedPreferences khi mở ứng dụng
   Future<void> restoreSession() async {
+    isInitializingSession = true;
+    final startTime = DateTime.now();
     try {
       WidgetsFlutterBinding.ensureInitialized();
       final prefs = await SharedPreferences.getInstance();
@@ -454,6 +463,13 @@ class AppState extends ChangeNotifier {
       }
     } catch (e) {
       debugPrint('[AppState] Lỗi khôi phục phiên: $e');
+    } finally {
+      final elapsed = DateTime.now().difference(startTime).inMilliseconds;
+      if (elapsed < 1200) {
+        await Future.delayed(Duration(milliseconds: 1200 - elapsed));
+      }
+      isInitializingSession = false;
+      notifyListeners();
     }
   }
 
@@ -528,6 +544,7 @@ class AppState extends ChangeNotifier {
         if (rec.isNotEmpty) {
           currentStory = rec.first;
         }
+        syncChildProfileExtras();
       } else {
         childProfiles = [];
       }
@@ -588,11 +605,140 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  /// Danh sách StoryTemplate được sắp xếp ưu tiên theo đúng độ tuổi của bé trước tiên
+  /// Đồng bộ các API mới dành riêng cho hồ sơ của bé:
+  /// 1. GET /api/child-profiles/{id}/allowed-themes
+  /// 2. GET /api/child-profiles/{id}/story-recommends
+  /// 3. GET /api/generated-stories/child-profiles/{childProfileId}
+  Future<void> syncChildProfileExtras() async {
+    final childId = effectiveChildProfileId;
+    if (childId == null || !AppConfig.isValidUuid(childId)) return;
+
+    final themesMap = <String, EducationTheme>{
+      for (final t in educationThemes) t.id: t,
+    };
+
+    try {
+      final results = await Future.wait([
+        ChildProfileService.fetchAllowedThemes(childId, token: authToken),
+        ChildProfileService.fetchStoryRecommends(
+          childId,
+          token: authToken,
+          themesMap: themesMap.isNotEmpty ? themesMap : null,
+        ),
+        GeneratedStoryService.fetchGeneratedStoriesByChildProfile(
+          childId,
+          token: authToken,
+        ),
+      ]);
+
+      final allowed = results[0] as List<EducationTheme>;
+      final recommends = results[1] as List<StoryTemplate>;
+      final genStories = results[2] as List<GeneratedStoryModel>;
+
+      childAllowedThemes = allowed;
+      parentRecommendedStoryTemplates = recommends;
+      childGeneratedStories = genStories;
+
+      for (final g in genStories) {
+        if (AppConfig.isValidUuid(g.id) &&
+            AppConfig.isValidUuid(g.storyTemplateId)) {
+          generatedStoryIdByTemplateId[g.storyTemplateId.toLowerCase().trim()] =
+              g.id.trim();
+        }
+        for (final m in g.mappings) {
+          final roleKey = m.storyRoleTemplateId.toLowerCase().trim();
+          storyRoleMappings['${g.id.toLowerCase().trim()}:$roleKey'] = m;
+          if (g.storyTemplateId.isNotEmpty) {
+            storyRoleMappings[
+                '${g.storyTemplateId.toLowerCase().trim()}:$roleKey'] = m;
+          }
+        }
+      }
+
+      if (parentRecommendedStoryTemplates.isNotEmpty &&
+          (currentStory.id.isEmpty || currentStory.title == 'Chưa có câu chuyện')) {
+        currentStory = parentRecommendedStoryTemplates.first.toStory();
+      } else {
+        final rec = recommendedStories;
+        if (rec.isNotEmpty &&
+            (currentStory.id.isEmpty || currentStory.title == 'Chưa có câu chuyện')) {
+          currentStory = rec.first;
+        }
+      }
+      notifyListeners();
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('[AppState] Error syncChildProfileExtras: $e');
+      }
+    }
+  }
+
+  /// Lấy GeneratedStoryId đã cache cho một StoryTemplateId (nếu có)
+  String? getCachedGeneratedStoryId(String storyIdOrTemplateId) {
+    final clean = storyIdOrTemplateId.toLowerCase().trim();
+    if (clean.isEmpty) return null;
+    for (final g in childGeneratedStories) {
+      if (g.id.toLowerCase().trim() == clean) return g.id;
+    }
+    return generatedStoryIdByTemplateId[clean];
+  }
+
+  /// Đảm bảo bé đã có một bản ghi GeneratedStory trên Backend cho truyện này
+  /// (POST /api/generated-stories/generate) trước khi phân vai hoặc tạo ReadingLog
+  Future<String?> ensureGeneratedStoryId(String storyIdOrTemplateId) async {
+    if (!AppConfig.isValidUuid(storyIdOrTemplateId)) return null;
+    final cached = getCachedGeneratedStoryId(storyIdOrTemplateId);
+    if (cached != null && AppConfig.isValidUuid(cached)) {
+      return cached;
+    }
+
+    final created = await GeneratedStoryService.generateStory(
+      storyTemplateId: storyIdOrTemplateId,
+      childProfileId: effectiveChildProfileId,
+      token: authToken,
+    );
+    if (created != null && AppConfig.isValidUuid(created.id)) {
+      generatedStoryIdByTemplateId[
+          storyIdOrTemplateId.toLowerCase().trim()] = created.id.trim();
+      childGeneratedStories.insert(0, created);
+      notifyListeners();
+      return created.id.trim();
+    }
+    return null;
+  }
+
+  /// Danh sách StoryTemplate được sắp xếp ưu tiên theo truyện phụ huynh đề xuất, chủ đề cho phép và độ tuổi của bé
   List<StoryTemplate> get recommendedStoryTemplates {
     final targetAge = currentChildAgeGroup;
-    final list = List<StoryTemplate>.from(storyTemplates);
+    final allowedThemeIds = childAllowedThemes
+        .map((t) => t.id.toLowerCase().trim())
+        .where((id) => id.isNotEmpty)
+        .toSet();
+    final parentRecIds = parentRecommendedStoryTemplates
+        .map((t) => t.id.toLowerCase().trim())
+        .where((id) => id.isNotEmpty)
+        .toSet();
+
+    var list = List<StoryTemplate>.from(
+      storyTemplates.where((t) => t.status == 2 && (t.parentAllow ?? true)),
+    );
+    if (allowedThemeIds.isNotEmpty) {
+      final filtered = list
+          .where((t) =>
+              allowedThemeIds.contains(t.educationThemeId.toLowerCase().trim()))
+          .toList();
+      if (filtered.isNotEmpty) {
+        list = filtered;
+      }
+    }
+
     list.sort((a, b) {
+      final aParentRec =
+          parentRecIds.contains(a.id.toLowerCase().trim()) ? 0 : 1;
+      final bParentRec =
+          parentRecIds.contains(b.id.toLowerCase().trim()) ? 0 : 1;
+      if (aParentRec != bParentRec) return aParentRec.compareTo(bParentRec);
+
       final aMatch = (a.ageGroup == targetAge) ? 0 : 1;
       final bMatch = (b.ageGroup == targetAge) ? 0 : 1;
       if (aMatch != bMatch) return aMatch.compareTo(bMatch);
@@ -604,11 +750,40 @@ class AppState extends ChangeNotifier {
     return list;
   }
 
-  /// Danh sách Story được sắp xếp ưu tiên đề xuất theo độ tuổi của bé
+  /// Danh sách Story được sắp xếp ưu tiên theo truyện phụ huynh đề xuất (/story-recommends), chủ đề cho phép (/allowed-themes) và độ tuổi của bé
   List<Story> get recommendedStories {
     final targetAge = currentChildAgeGroup;
-    final list = List<Story>.from(stories);
+    final allowedThemeIds = childAllowedThemes
+        .map((t) => t.id.toLowerCase().trim())
+        .where((id) => id.isNotEmpty)
+        .toSet();
+    final parentRecIds = parentRecommendedStoryTemplates
+        .map((t) => t.id.toLowerCase().trim())
+        .where((id) => id.isNotEmpty)
+        .toSet();
+
+    var list = List<Story>.from(stories);
+    if (allowedThemeIds.isNotEmpty) {
+      final filtered = list.where((s) {
+        final tmpl = storyTemplates
+            .where((t) => t.id == s.id)
+            .firstOrNull;
+        if (tmpl == null) return false;
+        return allowedThemeIds
+            .contains(tmpl.educationThemeId.toLowerCase().trim());
+      }).toList();
+      if (filtered.isNotEmpty) {
+        list = filtered;
+      }
+    }
+
     list.sort((a, b) {
+      final aParentRec =
+          parentRecIds.contains(a.id.toLowerCase().trim()) ? 0 : 1;
+      final bParentRec =
+          parentRecIds.contains(b.id.toLowerCase().trim()) ? 0 : 1;
+      if (aParentRec != bParentRec) return aParentRec.compareTo(bParentRec);
+
       final tA = storyTemplates.firstWhere(
         (t) => t.id == a.id,
         orElse: () => StoryTemplate(
@@ -673,6 +848,7 @@ class AppState extends ChangeNotifier {
     }
     syncCompletedStoriesFromBackend();
     syncCharactersFromBackend();
+    syncChildProfileExtras();
     notifyListeners();
   }
 
@@ -697,6 +873,7 @@ class AppState extends ChangeNotifier {
         storyTemplates = result.templates;
         educationThemes = result.themes;
         final convertedStories = storyTemplates
+            .where((t) => t.status == 2 && (t.parentAllow ?? true))
             .map((t) => t.toStory())
             .map(
               (s) => s.copyWith(isCompleted: _completedStoryIds.contains(s.id)),
@@ -787,6 +964,7 @@ class AppState extends ChangeNotifier {
     childProfiles = [];
     characters = [];
     _completedStoryIds.clear();
+    _learnedVocabularies.clear();
     stories = stories.map((s) => s.copyWith(isCompleted: false)).toList();
     userRole = 'Child';
     selectedGenderTheme = null;
@@ -1024,6 +1202,119 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  String get _learnedVocabulariesStorageKey =>
+      'sketchtale_learned_vocabularies_$_userStorageSuffix';
+
+  final Map<String, VocabularyTemplate> _learnedVocabularies = {};
+
+  /// Danh sách từ vựng bé đã học kèm định nghĩa và thông tin truyện
+  Map<String, VocabularyTemplate> get learnedVocabularies =>
+      Map.unmodifiable(_learnedVocabularies);
+
+  /// Set id hoặc từ khóa của các từ vựng đã học (phục vụ highlight nhanh trên trang đọc)
+  Set<String> get learnedVocabIds {
+    final set = <String>{};
+    for (final entry in _learnedVocabularies.entries) {
+      if (entry.value.id.isNotEmpty) {
+        set.add(entry.value.id);
+      }
+      if (entry.value.word.isNotEmpty) {
+        set.add(entry.value.word.toLowerCase());
+      }
+    }
+    return set;
+  }
+
+  /// Ghi nhận từ vựng bé đã học: cập nhật UI ngay lập tức, lưu SharedPreferences
+  /// và đồng bộ lên Backend API (GET /api/story-vocabulary/{id} & PUT /api/reading-logs/{id}/progress).
+  Future<void> markVocabularyLearned(
+    VocabularyTemplate vocab, {
+    String? storyId,
+    String? storyTitle,
+    String? readingLogId,
+    int? currentPage,
+    int? readDurationSeconds,
+  }) async {
+    final nowStr = DateTime.now().toIso8601String();
+    final updated = vocab.copyWith(
+      storyId: storyId ?? vocab.storyId,
+      storyTitle: storyTitle ?? vocab.storyTitle,
+      learnedAt: nowStr,
+    );
+    final key = updated.id.isNotEmpty ? updated.id : updated.word.toLowerCase();
+    _learnedVocabularies[key] = updated;
+    if (updated.word.isNotEmpty) {
+      _learnedVocabularies[updated.word.toLowerCase()] = updated;
+    }
+    notifyListeners();
+    await _saveLearnedVocabulariesToPrefs();
+
+    // Đồng bộ với Backend API trong nền
+    try {
+      final synced = await VocabularyService.syncMarkVocabularyLearned(
+        vocab: updated,
+        storyId: storyId,
+        storyTitle: storyTitle,
+        readingLogId: readingLogId,
+        currentPage: currentPage,
+        readDurationSeconds: readDurationSeconds,
+        token: authToken,
+      );
+      final syncedKey =
+          synced.id.isNotEmpty ? synced.id : synced.word.toLowerCase();
+      _learnedVocabularies[syncedKey] = synced;
+      if (synced.word.isNotEmpty) {
+        _learnedVocabularies[synced.word.toLowerCase()] = synced;
+      }
+      await _saveLearnedVocabulariesToPrefs();
+      notifyListeners();
+    } catch (e) {
+      debugPrint('[AppState] Lỗi đồng bộ từ vựng đã học với server: $e');
+    }
+  }
+
+  Future<void> _saveLearnedVocabulariesToPrefs() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final mapList =
+          _learnedVocabularies.values.map((v) => v.toJson()).toList();
+      await prefs.setString(
+        _learnedVocabulariesStorageKey,
+        jsonEncode(mapList),
+      );
+    } catch (e) {
+      debugPrint('[AppState] Lỗi lưu từ vựng vào SharedPreferences: $e');
+    }
+  }
+
+  Future<void> _loadLearnedVocabulariesFromPrefs() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final str = prefs.getString(_learnedVocabulariesStorageKey);
+      _learnedVocabularies.clear();
+      if (str != null && str.isNotEmpty) {
+        final decoded = jsonDecode(str);
+        if (decoded is List) {
+          for (final item in decoded) {
+            if (item is Map<String, dynamic> || item is Map) {
+              final v = VocabularyTemplate.fromJson(
+                Map<String, dynamic>.from(item),
+              );
+              final k = v.id.isNotEmpty ? v.id : v.word.toLowerCase();
+              _learnedVocabularies[k] = v;
+              if (v.word.isNotEmpty) {
+                _learnedVocabularies[v.word.toLowerCase()] = v;
+              }
+            }
+          }
+        }
+      }
+      notifyListeners();
+    } catch (e) {
+      debugPrint('[AppState] Lỗi nạp từ vựng đã học từ SharedPreferences: $e');
+    }
+  }
+
   /// Danh sách phiên đọc đã hoàn thành trên Backend
   List<CompletedReadingLog> completedReadingLogs = [];
 
@@ -1129,6 +1420,7 @@ class AppState extends ChangeNotifier {
   Future<void> reloadUserLocalData() async {
     await _loadCharactersFromPrefs();
     await _loadCompletedStoriesFromPrefs();
+    await _loadLearnedVocabulariesFromPrefs();
     syncCharactersFromBackend();
     notifyListeners();
   }
@@ -1287,14 +1579,223 @@ class AppState extends ChangeNotifier {
   // ==========================================
   // WORKFLOW 2: ROLE ASSIGNMENT MAPPING
   // ==========================================
+  static const String kGlobalStoryRoleKey = '*';
+  static const String kBaseRolePrefix = 'base:';
+
+  /// Danh sách các khóa `storyId:roleId` mà bé đã chủ động gỡ về nhân vật gốc của CM
+  /// để tránh dữ liệu mapping cũ từ Backend ghi đè lại lựa chọn hiện tại.
+  final Set<String> clearedStoryRoleKeys = {};
+
+  static String _normalizeBaseRoleKey(String storyId, String baseRoleName) {
+    final storyClean = storyId.toLowerCase().trim();
+    final baseClean = StoryRoleTemplate.extractBaseRoleName(baseRoleName)
+        .toLowerCase()
+        .trim();
+    return '$storyClean:$kBaseRolePrefix$baseClean';
+  }
+
+  bool isRoleExplicitlyCleared(String storyId, String? roleId, {String? roleName}) {
+    final storyClean = storyId.toLowerCase().trim();
+    if (clearedStoryRoleKeys.contains('$storyClean:$kGlobalStoryRoleKey')) {
+      return true;
+    }
+    if (roleId != null && roleId.trim().isNotEmpty) {
+      if (clearedStoryRoleKeys.contains(
+        '$storyClean:${roleId.toLowerCase().trim()}',
+      )) {
+        return true;
+      }
+    }
+    if (roleName != null && roleName.trim().isNotEmpty) {
+      if (clearedStoryRoleKeys.contains(
+        _normalizeBaseRoleKey(storyId, roleName),
+      )) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// Kiểm tra xem một nhân vật có đang được gán ở vai diễn/nhóm vai khác trong cùng cuốn truyện hay không
+  bool isCharacterAssignedToAnotherRoleInStory({
+    required String storyId,
+    required String characterId,
+    String? currentRoleId,
+    String? currentBaseRoleName,
+  }) {
+    final storyClean = storyId.toLowerCase().trim();
+    final prefix = '$storyClean:';
+    final cleanCurrentRole = currentRoleId?.toLowerCase().trim() ?? '';
+    final cleanCurrentBase = currentBaseRoleName != null && currentBaseRoleName.trim().isNotEmpty
+        ? '$kBaseRolePrefix${StoryRoleTemplate.extractBaseRoleName(currentBaseRoleName).toLowerCase().trim()}'
+        : '';
+
+    bool hasAnyLocalMappingForChar = false;
+    bool matchesCurrentRole = false;
+
+    for (final entry in storyRoleMappings.entries) {
+      if (!entry.key.startsWith(prefix) || !entry.value.isApproved) continue;
+      if (entry.value.characterId != characterId) continue;
+      final rolePart = entry.key.substring(prefix.length);
+      if (rolePart == kGlobalStoryRoleKey) continue;
+      hasAnyLocalMappingForChar = true;
+      if (cleanCurrentRole.isNotEmpty && rolePart == cleanCurrentRole) {
+        matchesCurrentRole = true;
+      }
+      if (cleanCurrentBase.isNotEmpty && rolePart == cleanCurrentBase) {
+        matchesCurrentRole = true;
+      }
+    }
+
+    return hasAnyLocalMappingForChar && !matchesCurrentRole;
+  }
+
+  /// Kiểm tra xem trong phiên hiện tại bé đã chủ động phân vai cục bộ cho cuốn truyện này chưa
+  bool hasAnyLocalRoleMappingForStory(String storyId) {
+    final storyClean = storyId.toLowerCase().trim();
+    if (storyClean.isEmpty) return false;
+    final prefix = '$storyClean:';
+    for (final entry in storyRoleMappings.entries) {
+      if (entry.key.startsWith(prefix) && entry.value.isApproved) {
+        return true;
+      }
+    }
+    final cachedGenId = getCachedGeneratedStoryId(storyId);
+    if (cachedGenId != null && cachedGenId.isNotEmpty) {
+      final genPrefix = '${cachedGenId.toLowerCase().trim()}:';
+      for (final entry in storyRoleMappings.entries) {
+        if (entry.key.startsWith(genPrefix) && entry.value.isApproved) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /// Gán 1 nhân vật của bé xuất hiện xuyên suốt toàn bộ cuốn truyện (mọi trang, mọi vai diễn chính)
+  Future<void> assignCharacterToEntireStory({
+    required String storyId,
+    required String characterId,
+    List<StoryRoleTemplate> roles = const [],
+  }) async {
+    final storyClean = storyId.toLowerCase().trim();
+    if (storyClean.isEmpty) return;
+
+    clearedStoryRoleKeys.remove('$storyClean:$kGlobalStoryRoleKey');
+
+    // 1. Lưu khóa toàn cục của truyện (storyId:*) để áp dụng cho mọi trang dù trang có hay không có role/slot
+    final globalKey = '$storyClean:$kGlobalStoryRoleKey';
+    final globalLocalMapping = UserStoryCharacterMapping(
+      id: 'local_global_${DateTime.now().millisecondsSinceEpoch}',
+      generatedStoryId: storyId,
+      storyRoleTemplateId: kGlobalStoryRoleKey,
+      characterId: characterId,
+      parentApprovalStatus: ParentApprovalStatus.approved,
+    );
+    storyRoleMappings[globalKey] = globalLocalMapping;
+
+    // 2. Nếu truyện có danh sách vai diễn (storyRoles), gán nhân vật này vào nhóm vai chính (hoặc nhóm vai đầu tiên)
+    final groups = StoryRoleGroup.groupRoles(roles);
+    StoryRoleGroup? primaryGroup;
+    for (final g in groups) {
+      if (g.primaryRole.storyRoleType == StoryRoleType.mainCharacter) {
+        primaryGroup = g;
+        break;
+      }
+    }
+    primaryGroup ??= groups.isNotEmpty ? groups.first : null;
+
+    if (primaryGroup != null) {
+      // Gỡ nhân vật này khỏi các nhóm vai phụ khác để 2 nhân vật trên trang không bị trùng hình
+      for (final otherGroup in groups) {
+        if (otherGroup.baseName.toLowerCase() !=
+            primaryGroup.baseName.toLowerCase()) {
+          final otherBaseKey = _normalizeBaseRoleKey(storyId, otherGroup.baseName);
+          if (storyRoleMappings[otherBaseKey]?.characterId == characterId) {
+            storyRoleMappings.remove(otherBaseKey);
+            clearedStoryRoleKeys.add(otherBaseKey);
+          }
+          for (final otherRole in otherGroup.roles) {
+            final otherKey = '$storyClean:${otherRole.id.toLowerCase().trim()}';
+            if (storyRoleMappings[otherKey]?.characterId == characterId) {
+              storyRoleMappings.remove(otherKey);
+              clearedStoryRoleKeys.add(otherKey);
+            }
+          }
+        }
+      }
+
+      final baseKey = _normalizeBaseRoleKey(storyId, primaryGroup.baseName);
+      clearedStoryRoleKeys.remove(baseKey);
+      storyRoleMappings[baseKey] = UserStoryCharacterMapping(
+        id: 'local_base_${DateTime.now().millisecondsSinceEpoch}',
+        generatedStoryId: storyId,
+        storyRoleTemplateId: primaryGroup.primaryRole.id,
+        characterId: characterId,
+        parentApprovalStatus: ParentApprovalStatus.approved,
+      );
+
+      for (final role in primaryGroup.roles) {
+        final roleClean = role.id.toLowerCase().trim();
+        final roleKey = '$storyClean:$roleClean';
+        clearedStoryRoleKeys.remove(roleKey);
+        storyRoleMappings[roleKey] = UserStoryCharacterMapping(
+          id: 'local_${DateTime.now().millisecondsSinceEpoch}_$roleClean',
+          generatedStoryId: storyId,
+          storyRoleTemplateId: role.id,
+          characterId: characterId,
+          parentApprovalStatus: ParentApprovalStatus.approved,
+        );
+      }
+    }
+
+    // Cập nhật heroCharacter để đồng bộ hiển thị
+    for (final c in characters) {
+      if (c.id == characterId && c.isParentApproved) {
+        heroCharacter = c;
+        break;
+      }
+    }
+    notifyListeners();
+
+    // 3. Đồng bộ lên Backend API cho vai chính (nếu có UUID hợp lệ)
+    try {
+      final effectiveGeneratedStoryId =
+          await ensureGeneratedStoryId(storyId) ?? storyId;
+      final genClean = effectiveGeneratedStoryId.toLowerCase().trim();
+      storyRoleMappings['$genClean:$kGlobalStoryRoleKey'] = globalLocalMapping;
+
+      final primaryRole = primaryGroup?.primaryRole;
+      if (primaryRole != null && AppConfig.isValidUuid(primaryRole.id)) {
+        final result = await CharacterMappingService.assignCharacterToRole(
+          generatedStoryId: effectiveGeneratedStoryId,
+          storyRoleTemplateId: primaryRole.id,
+          characterId: characterId,
+          token: authToken,
+        );
+        if (result != null) {
+          final roleClean = primaryRole.id.toLowerCase().trim();
+          storyRoleMappings['$storyClean:$roleClean'] = result;
+          storyRoleMappings['$genClean:$roleClean'] = result;
+        }
+      }
+      notifyListeners();
+    } catch (_) {}
+  }
+
   /// Gán nhân vật vào vai diễn truyện (POST /api/user-story-character-mappings)
   Future<UserStoryCharacterMapping?> assignCharacterRole({
     required String storyId,
     required String storyRoleTemplateId,
     required String characterId,
+    String? roleName,
   }) async {
-    final key =
-        '${storyId.toLowerCase().trim()}:${storyRoleTemplateId.toLowerCase().trim()}';
+    final roleClean = storyRoleTemplateId.toLowerCase().trim();
+    final storyClean = storyId.toLowerCase().trim();
+    final key = '$storyClean:$roleClean';
+    clearedStoryRoleKeys.remove('$storyClean:$kGlobalStoryRoleKey');
+    clearedStoryRoleKeys.remove(key);
+
     // 1. Luu ngay mapping cuc bo vao bo nho de StoryPlayer hien thi tuc thi
     final localMapping = UserStoryCharacterMapping(
       id: 'local_${DateTime.now().millisecondsSinceEpoch}',
@@ -1304,18 +1805,37 @@ class AppState extends ChangeNotifier {
       parentApprovalStatus: ParentApprovalStatus.approved,
     );
     storyRoleMappings[key] = localMapping;
+
+    if (roleName != null && roleName.trim().isNotEmpty) {
+      final baseKey = _normalizeBaseRoleKey(storyId, roleName);
+      clearedStoryRoleKeys.remove(baseKey);
+      storyRoleMappings[baseKey] = localMapping;
+    }
+
     notifyListeners();
 
-    // 2. Gui dong bo len Backend (neu co loi cung giu lai mapping cuc bo)
+    // 2. Dam bao co GeneratedStoryId that tren Backend truoc khi luu mapping
     try {
+      final effectiveGeneratedStoryId =
+          await ensureGeneratedStoryId(storyId) ?? storyId;
+      final genClean = effectiveGeneratedStoryId.toLowerCase().trim();
+      if (roleName != null && roleName.trim().isNotEmpty) {
+        final genBaseKey = _normalizeBaseRoleKey(
+          effectiveGeneratedStoryId,
+          roleName,
+        );
+        clearedStoryRoleKeys.remove(genBaseKey);
+        storyRoleMappings[genBaseKey] = localMapping;
+      }
       final result = await CharacterMappingService.assignCharacterToRole(
-        generatedStoryId: storyId,
+        generatedStoryId: effectiveGeneratedStoryId,
         storyRoleTemplateId: storyRoleTemplateId,
         characterId: characterId,
         token: authToken,
       );
       if (result != null) {
         storyRoleMappings[key] = result;
+        storyRoleMappings['$genClean:$roleClean'] = result;
         notifyListeners();
       }
       return result ?? localMapping;
@@ -1324,36 +1844,151 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  /// Resolves a custom `KidCharacter` ONLY if the child explicitly assigned one to `(storyId, roleId)`.
-  /// AND the character has been verified and approved by the parent (`isParentApproved == true`).
-  KidCharacter? getMappedCharacterForRole(String storyId, String? roleId) {
-    if (roleId == null || roleId.isEmpty) return null;
-    final key =
-        '${storyId.toLowerCase().trim()}:${roleId.toLowerCase().trim()}';
-    final mapping = storyRoleMappings[key];
+  /// Lấy nhân vật đã được gán ở cấp toàn bộ truyện (storyId:*) nếu có
+  KidCharacter? getGlobalMappedCharacterForStory(String storyId) {
+    final storyClean = storyId.toLowerCase().trim();
+    if (storyClean.isEmpty) return null;
+    final mapping = storyRoleMappings['$storyClean:$kGlobalStoryRoleKey'];
     if (mapping == null || !mapping.isApproved) return null;
     for (final c in characters) {
-      if (c.id == mapping.characterId) {
-        // Chỉ cho phép nhân vật đã được Ba Mẹ phê duyệt tham gia vào truyện
-        if (!c.isParentApproved) return null;
+      if (c.id == mapping.characterId && c.isParentApproved) {
         return c;
       }
     }
     return null;
   }
 
-  /// Khôi phục vai diễn về mẫu gốc của Content Manager (CM)
-  void clearRoleMapping(String storyId, String roleId) {
+  /// Lấy nhân vật chính bất kỳ đã được bé gán cho cuốn truyện này (ưu tiên global, sau đó đến role đã gán)
+  KidCharacter? getPrimaryMappedCharacterForStory(String storyId) {
+    final globalChar = getGlobalMappedCharacterForStory(storyId);
+    if (globalChar != null) return globalChar;
+
+    final prefix = '${storyId.toLowerCase().trim()}:';
+    for (final entry in storyRoleMappings.entries) {
+      if (entry.key.startsWith(prefix) && entry.value.isApproved) {
+        for (final c in characters) {
+          if (c.id == entry.value.characterId && c.isParentApproved) {
+            return c;
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  /// Lấy danh sách tất cả các cặp (roleId -> KidCharacter) đã được bé gán cho cuốn truyện này
+  Map<String, KidCharacter> getAllMappedCharactersForStory(String storyId) {
+    final result = <String, KidCharacter>{};
+    final prefix = '${storyId.toLowerCase().trim()}:';
+    for (final entry in storyRoleMappings.entries) {
+      if (entry.key.startsWith(prefix) && entry.value.isApproved) {
+        final rolePart = entry.key.substring(prefix.length);
+        if (rolePart.startsWith(kBaseRolePrefix)) continue;
+        for (final c in characters) {
+          if (c.id == entry.value.characterId && c.isParentApproved) {
+            result[rolePart] = c;
+            break;
+          }
+        }
+      }
+    }
+    return result;
+  }
+
+  /// Resolves a custom `KidCharacter` ONLY if the child explicitly assigned one to `(storyId, roleId)`
+  /// AND the character has been verified and approved by the parent (`isParentApproved == true`).
+  KidCharacter? getMappedCharacterForRole(String storyId, String? roleId) {
+    if (roleId == null || roleId.isEmpty) return null;
     final key =
         '${storyId.toLowerCase().trim()}:${roleId.toLowerCase().trim()}';
-    storyRoleMappings.remove(key);
+    final mapping = storyRoleMappings[key];
+    if (mapping != null && mapping.isApproved) {
+      for (final c in characters) {
+        if (c.id == mapping.characterId && c.isParentApproved) {
+          return c;
+        }
+      }
+    }
+    return null;
+  }
+
+  /// Tra cứu nhân vật của bé đã gán theo tên gốc của nhóm vai diễn (ví dụ: "Thỏ" hoặc "Rùa")
+  KidCharacter? getMappedCharacterForBaseRoleName(
+    String storyId,
+    String? roleName,
+  ) {
+    if (roleName == null || roleName.trim().isEmpty) return null;
+    final key = _normalizeBaseRoleKey(storyId, roleName);
+    final mapping = storyRoleMappings[key];
+    if (mapping != null && mapping.isApproved) {
+      for (final c in characters) {
+        if (c.id == mapping.characterId && c.isParentApproved) {
+          return c;
+        }
+      }
+    }
+    return null;
+  }
+
+  /// Khôi phục vai diễn về mẫu gốc của Content Manager (CM)
+  void clearRoleMapping(String storyId, String roleId, {String? roleName}) {
+    final storyClean = storyId.toLowerCase().trim();
+    final key = '$storyClean:${roleId.toLowerCase().trim()}';
+    final removed = storyRoleMappings.remove(key);
+    if (removed != null && AppConfig.isValidUuid(removed.id)) {
+      CharacterMappingService.deleteMapping(removed.id, token: authToken);
+    }
+    final cachedGenId = getCachedGeneratedStoryId(storyId);
+    if (cachedGenId != null && cachedGenId.isNotEmpty) {
+      final genKey =
+          '${cachedGenId.toLowerCase().trim()}:${roleId.toLowerCase().trim()}';
+      final genRemoved = storyRoleMappings.remove(genKey);
+      if (genRemoved != null && AppConfig.isValidUuid(genRemoved.id)) {
+        CharacterMappingService.deleteMapping(genRemoved.id, token: authToken);
+      }
+    }
+    storyRoleMappings.remove('$storyClean:$kGlobalStoryRoleKey');
+    clearedStoryRoleKeys.add(key);
+    if (roleName != null && roleName.trim().isNotEmpty) {
+      final baseKey = _normalizeBaseRoleKey(storyId, roleName);
+      storyRoleMappings.remove(baseKey);
+      clearedStoryRoleKeys.add(baseKey);
+      if (cachedGenId != null && cachedGenId.isNotEmpty) {
+        final genBaseKey = _normalizeBaseRoleKey(cachedGenId, roleName);
+        storyRoleMappings.remove(genBaseKey);
+        clearedStoryRoleKeys.add(genBaseKey);
+      }
+    }
     notifyListeners();
   }
 
   /// Khôi phục toàn bộ các vai diễn trong truyện về mẫu gốc của Content Manager (CM)
   void resetRoleMappingsForStory(String storyId) {
-    final prefix = '${storyId.toLowerCase().trim()}:';
+    final storyClean = storyId.toLowerCase().trim();
+    final prefix = '$storyClean:';
+    for (final entry in storyRoleMappings.entries) {
+      if (entry.key.startsWith(prefix) && AppConfig.isValidUuid(entry.value.id)) {
+        CharacterMappingService.deleteMapping(entry.value.id, token: authToken);
+      }
+    }
     storyRoleMappings.removeWhere((key, _) => key.startsWith(prefix));
+    clearedStoryRoleKeys.add('$storyClean:$kGlobalStoryRoleKey');
+    final cachedGenId = getCachedGeneratedStoryId(storyId);
+    if (cachedGenId != null && cachedGenId.isNotEmpty) {
+      final genClean = cachedGenId.toLowerCase().trim();
+      final genPrefix = '$genClean:';
+      for (final entry in storyRoleMappings.entries) {
+        if (entry.key.startsWith(genPrefix) &&
+            AppConfig.isValidUuid(entry.value.id)) {
+          CharacterMappingService.deleteMapping(
+            entry.value.id,
+            token: authToken,
+          );
+        }
+      }
+      storyRoleMappings.removeWhere((key, _) => key.startsWith(genPrefix));
+      clearedStoryRoleKeys.add('$genClean:$kGlobalStoryRoleKey');
+    }
     heroCharacter = null;
     companionCharacter = null;
     notifyListeners();

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../models/models.dart';
 import '../../theme/app_theme.dart';
 
 /// 🎨 COLLECTION SCREEN STYLESHEET (Tương đương collection.module.css)
@@ -27,12 +28,38 @@ class CollectionStyles {
   );
 
   /// Card nhân vật 3D
-  static BoxDecoration characterCardDecoration({required bool isApproved}) {
+  static BoxDecoration characterCardDecoration({
+    required bool isApproved,
+    CharacterStatus? status,
+  }) {
+    Color borderColor;
+    if (status != null) {
+      switch (status) {
+        case CharacterStatus.approved:
+          borderColor = const Color(0xFF86EFAC);
+          break;
+        case CharacterStatus.pending:
+          borderColor = const Color(0xFFFCD34D);
+          break;
+        case CharacterStatus.preview:
+          borderColor = const Color(0xFFA5B4FC);
+          break;
+        case CharacterStatus.rejected:
+          borderColor = const Color(0xFFFCA5A5);
+          break;
+        case CharacterStatus.hidden:
+          borderColor = const Color(0xFFD1D5DB);
+          break;
+      }
+    } else {
+      borderColor = isApproved ? AppColors.outlineVariant : const Color(0xFFFCD34D);
+    }
+
     return BoxDecoration(
       color: AppColors.surfaceContainerLowest,
       borderRadius: BorderRadius.circular(20),
       border: Border.all(
-        color: isApproved ? AppColors.outlineVariant : const Color(0xFFFCD34D),
+        color: borderColor,
         width: isApproved ? 1.0 : 1.5,
       ),
       boxShadow: const [

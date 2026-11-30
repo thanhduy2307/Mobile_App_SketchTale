@@ -5,6 +5,7 @@ import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/app_loading.dart';
+import '../../widgets/kid_friendly_alert.dart';
 import '../role_assignment/role_assignment_screen.dart';
 import '../story_player/story_player_screen.dart';
 import 'collection_controller.dart';
@@ -14,6 +15,7 @@ import 'components/collection_achievements_view.dart';
 import 'components/collection_hero_header.dart';
 import 'components/collection_segment_bar.dart';
 import 'components/completed_story_card.dart';
+import 'dialogs/select_story_for_roleplay_sheet.dart';
 
 export 'collection_controller.dart';
 export 'collection_styles.dart';
@@ -46,10 +48,8 @@ class _CollectionScreenState extends State<CollectionScreen> {
   void initState() {
     super.initState();
     _controller = CollectionController();
-    final childId = widget.appState.effectiveChildProfileId;
-    _controller.loadQuizHistory(childId, widget.appState.authToken);
+    _controller.loadAllAchievementStats(widget.appState);
     _controller.loadCreditLogs(widget.appState.authToken);
-    widget.appState.syncCompletedStoriesFromBackend();
   }
 
   @override
@@ -60,16 +60,7 @@ class _CollectionScreenState extends State<CollectionScreen> {
 
   void _showToast(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: AppColors.secondary,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        duration: const Duration(seconds: 2),
-      ),
-    );
+    KidFriendlyAlert.showToast(context, message: message);
   }
 
   void _playSound(KidCharacter char) {
@@ -77,13 +68,31 @@ class _CollectionScreenState extends State<CollectionScreen> {
   }
 
   void _onRoleplay(KidCharacter char) {
-    widget.appState.setHeroCharacter(char);
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => RoleAssignmentScreen(
-          appState: widget.appState,
-        ),
-      ),
+    // Lấy danh sách truyện hợp lệ cho phép bé đọc
+    final availableStories = widget.appState.stories.isNotEmpty
+        ? widget.appState.stories
+        : widget.appState.storyTemplates
+            .where((t) => t.status == 2 && (t.parentAllow ?? true))
+            .map((t) => t.toStory())
+            .toList();
+
+    // Mở bảng chọn truyện để bé tự do chọn truyện muốn cùng nhân vật tham gia
+    SelectStoryForRoleplaySheet.show(
+      context,
+      character: char,
+      stories: availableStories,
+      onStorySelected: (selectedStory) {
+        widget.appState.setHeroCharacter(char);
+        widget.appState.setCurrentStory(selectedStory);
+        Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => RoleAssignmentScreen(
+              appState: widget.appState,
+              story: selectedStory,
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -92,39 +101,179 @@ class _CollectionScreenState extends State<CollectionScreen> {
     showDialog(
       context: context,
       builder: (ctx) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          title: const Text('Đổi tên nhân vật'),
-          content: TextField(
-            controller: textController,
-            autofocus: true,
-            decoration: InputDecoration(
-              hintText: 'Nhập tên mới...',
-              filled: true,
-              fillColor: AppColors.surfaceContainerLow,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide: BorderSide.none,
-              ),
+        return Dialog(
+          backgroundColor: Colors.transparent,
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 24,
+            vertical: 24,
+          ),
+          child: Container(
+            constraints: const BoxConstraints(maxWidth: 400),
+            padding: const EdgeInsets.fromLTRB(22, 20, 22, 22),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFFFDF8),
+              borderRadius: BorderRadius.circular(30),
+              border: Border.all(color: const Color(0xFFFCD34D), width: 2.5),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x28001050),
+                  offset: Offset(0, 10),
+                  blurRadius: 26,
+                ),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 82,
+                  height: 82,
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFFBEB),
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: const Color(0xFFF59E0B),
+                      width: 2,
+                    ),
+                  ),
+                  child: ClipOval(
+                    child: char.avatarAsset.startsWith('assets/')
+                        ? Image.asset(char.avatarAsset, fit: BoxFit.contain)
+                        : Image.network(
+                            char.avatarAsset,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) => const Icon(
+                              Icons.pets_rounded,
+                              color: Color(0xFFD97706),
+                              size: 36,
+                            ),
+                          ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'Đặt Tên Mới Cho Bạn Nhỏ',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w900,
+                    color: Color(0xFF92400E),
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  'Bé hãy đặt một cái tên thật đáng yêu cho người bạn 3D này nhé!',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: AppColors.onSurfaceVariant,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: textController,
+                  autofocus: true,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.onSurface,
+                  ),
+                  decoration: InputDecoration(
+                    hintText: 'Nhập tên mới cho bạn nhỏ...',
+                    prefixIcon: const Icon(
+                      Icons.badge_rounded,
+                      color: Color(0xFFD97706),
+                    ),
+                    filled: true,
+                    fillColor: Colors.white,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      borderSide: const BorderSide(color: Color(0xFFFCD34D)),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      borderSide: const BorderSide(
+                        color: Color(0xFFFCD34D),
+                        width: 1.5,
+                      ),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      borderSide: const BorderSide(
+                        color: Color(0xFFF59E0B),
+                        width: 2.0,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 18),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.of(ctx).pop(),
+                        style: OutlinedButton.styleFrom(
+                          side: const BorderSide(
+                            color: Color(0xFFFCD34D),
+                            width: 1.8,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(9999),
+                          ),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                        ),
+                        child: const Text(
+                          'Để Sau',
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF92400E),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Squishy3DButton(
+                        onPressed: () async {
+                          final newName = textController.text.trim();
+                          if (newName.isNotEmpty) {
+                            Navigator.of(ctx).pop();
+                            await widget.appState.updateCharacterName(
+                              char.id,
+                              newName,
+                            );
+                            _showToast(
+                              'Đã đổi tên bạn nhỏ thành "$newName"!',
+                            );
+                          }
+                        },
+                        height: 46,
+                        depth: 3.5,
+                        backgroundColor: const Color(0xFFF59E0B),
+                        bevelColor: const Color(0xFFD97706),
+                        child: const Center(
+                          child: Text(
+                            'Lưu Tên Mới',
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w900,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('Hủy'),
-            ),
-            FilledButton(
-              onPressed: () async {
-                final newName = textController.text.trim();
-                if (newName.isNotEmpty) {
-                  Navigator.of(ctx).pop();
-                  await widget.appState.updateCharacterName(char.id, newName);
-                  _showToast('Đã đổi tên thành công thành "$newName"');
-                }
-              },
-              child: const Text('Lưu'),
-            ),
-          ],
         );
       },
     );
@@ -273,69 +422,6 @@ class _CollectionScreenState extends State<CollectionScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (_controller.quizHistory.isNotEmpty) ...[
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Text(
-              'Lịch Sử Đố Vui & Bài Học',
-              style: AppTypography.headlineSm(color: AppColors.onSurface),
-            ),
-          ),
-          ..._controller.quizHistory.map((log) {
-            final starsText =
-                log.stars > 0 ? '${log.stars} sao' : 'Đang làm';
-            return Container(
-              margin: const EdgeInsets.only(bottom: 10),
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: const Color(0xFFFFFBEB),
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: const Color(0xFFFCD34D)),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 44,
-                    height: 44,
-                    decoration: const BoxDecoration(
-                      color: Colors.white,
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Center(
-                      child: Icon(Icons.quiz_rounded, size: 22, color: Color(0xFFD97706)),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Đúng ${log.totalCorrectAnswers}/${log.totalQuestions} câu (${log.accuracyPercentage.round()}%)',
-                          style: AppTypography.labelMd(
-                            color: const Color(0xFF92400E),
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          'Đã trả lời ${log.totalAnswered}/${log.totalQuestions} câu hỏi',
-                          style: AppTypography.bodySm(
-                            color: const Color(0xFFB45309),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Text(
-                    starsText,
-                    style: AppTypography.labelMd(color: AppColors.primary),
-                  ),
-                ],
-              ),
-            );
-          }),
-          const SizedBox(height: 8),
-        ],
         if (completedStories.isEmpty)
           AppEmptyState(
             icon: Icons.menu_book_rounded,
@@ -417,7 +503,8 @@ class _CollectionScreenState extends State<CollectionScreen> {
                   CollectionSegmentBar(
                     activeSegment: _controller.activeSegment,
                     characterCount: state.characters.length,
-                    onSegmentChanged: (idx) => _controller.setSegment(idx),
+                    onSegmentChanged: (idx) =>
+                        _controller.setSegment(idx, state),
                   ),
 
                   const SizedBox(height: 18),
@@ -432,6 +519,10 @@ class _CollectionScreenState extends State<CollectionScreen> {
                       profile: activeProfile,
                       state: state,
                       quizHistory: _controller.quizHistory,
+                      correctAnswersCount:
+                          _controller.realCorrectQuizAnswersCount,
+                      vocabularyCount: _controller.realVocabularyCount,
+                      learnedVocabularies: _controller.learnedVocabularies,
                       creditLogs: _controller.creditLogs,
                       isLoadingCreditLogs: _controller.isLoadingCreditLogs,
                     ),

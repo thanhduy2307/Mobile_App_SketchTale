@@ -89,18 +89,57 @@ class _CharacterPreviewDialogState extends State<CharacterPreviewDialog> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              // 1. Nut Dong o goc tren ben phai
-              Align(
-                alignment: Alignment.centerRight,
-                child: IconButton(
-                  icon: const Icon(Icons.close_rounded, size: 20, color: AppColors.outline),
-                  onPressed: () => Navigator.of(context).pop(),
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                  tooltip: 'Đóng',
-                ),
+              // 1. Tiêu đề chào mừng bạn 3D mới & Nút Đóng
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFEF3C7),
+                      borderRadius: BorderRadius.circular(9999),
+                      border: Border.all(color: const Color(0xFFFCD34D)),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.auto_awesome_rounded,
+                          size: 16,
+                          color: Color(0xFFD97706),
+                        ),
+                        SizedBox(width: 6),
+                        Text(
+                          'Bạn Nhỏ 3D Đã Xuất Hiện!',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w900,
+                            color: Color(0xFF92400E),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(
+                      Icons.close_rounded,
+                      size: 20,
+                      color: AppColors.outline,
+                    ),
+                    onPressed: () => Navigator.of(context).pop(),
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(
+                      minWidth: 32,
+                      minHeight: 32,
+                    ),
+                    tooltip: 'Đóng',
+                  ),
+                ],
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: 10),
 
               // 2. 3D Mascot Preview Image
               Container(

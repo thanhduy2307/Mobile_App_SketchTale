@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../theme/app_theme.dart';
 
-/// 🏷️ Header gọn & Bộ chuyển chế độ vẽ (Vẽ tay vs Chụp tranh giấy)
+/// Header gọn 1 hàng ngang & Bộ chuyển chế độ vẽ (Vẽ tay vs Tải ảnh lên)
 class DrawingModeSelector extends StatelessWidget {
   final int activeDrawMode;
   final int parentCredits;
@@ -21,10 +21,10 @@ class DrawingModeSelector extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       decoration: BoxDecoration(
         color: AppColors.surfaceContainerLowest,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(color: AppColors.outline, width: 1.2),
         boxShadow: const [
           BoxShadow(
@@ -37,75 +37,70 @@ class DrawingModeSelector extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Row(
-            children: [
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: AppColors.primaryFixed,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: AppColors.outline),
-                ),
-                child: ClipOval(
-                  child: Image.asset(
-                    'assets/images/rabbit.webp',
-                    width: 38,
-                    height: 38,
-                    fit: BoxFit.contain,
-                    errorBuilder: (_, _, _) => const Icon(
-                      Icons.palette_rounded,
-                      color: AppColors.primary,
-                      size: 20,
+          Expanded(
+            child: Row(
+              children: [
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: AppColors.primaryFixed,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: AppColors.outline),
+                  ),
+                  child: ClipOval(
+                    child: Image.asset(
+                      'assets/images/rabbit.webp',
+                      width: 34,
+                      height: 34,
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, _, _) => const Icon(
+                        Icons.palette_rounded,
+                        color: AppColors.primary,
+                        size: 18,
+                      ),
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 10),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
+                const SizedBox(width: 10),
+                Flexible(
+                  child: Text(
                     'Không Gian Sáng Tạo',
                     style: AppTypography.headlineSm(
                       color: AppColors.onSurface,
+                    ).copyWith(fontSize: 16),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.primaryFixed,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: const Color(0xFFFCD34D),
+                      width: 1.0,
                     ),
                   ),
-                  Text(
-                    'Vẽ tranh & tạo hình nhân vật',
-                    style: AppTypography.labelSm(
-                      color: AppColors.onSurfaceVariant,
+                  child: Text(
+                    'Còn $remainingLimit lượt tạo hôm nay',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF92400E),
                     ),
                   ),
-                  const SizedBox(height: 3),
-                  Container(
-                    margin: const EdgeInsets.only(top: 3),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.primaryFixed,
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(
-                        color: const Color(0xFFFCD34D),
-                        width: 0.8,
-                      ),
-                    ),
-                    child: Text(
-                      'Còn $remainingLimit lượt tạo hôm nay',
-                      style: const TextStyle(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w800,
-                        color: Color(0xFF92400E),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
+                ),
+              ],
+            ),
           ),
-          // Mode Toggle (Vẽ Tay vs Chụp Ảnh)
+
+          // Bộ chuyển chế độ (Vẽ tay vs Tải ảnh lên)
           Container(
             padding: const EdgeInsets.all(3),
             decoration: BoxDecoration(
@@ -117,6 +112,7 @@ class DrawingModeSelector extends StatelessWidget {
               ),
             ),
             child: Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
                 GestureDetector(
                   onTap: () => onModeChanged(0),
@@ -124,7 +120,7 @@ class DrawingModeSelector extends StatelessWidget {
                     duration: const Duration(milliseconds: 150),
                     padding: const EdgeInsets.symmetric(
                       horizontal: 12,
-                      vertical: 6,
+                      vertical: 5,
                     ),
                     decoration: BoxDecoration(
                       color: activeDrawMode == 0
@@ -151,7 +147,7 @@ class DrawingModeSelector extends StatelessWidget {
                     duration: const Duration(milliseconds: 150),
                     padding: const EdgeInsets.symmetric(
                       horizontal: 12,
-                      vertical: 6,
+                      vertical: 5,
                     ),
                     decoration: BoxDecoration(
                       color: activeDrawMode == 1
@@ -190,4 +186,3 @@ class DrawingModeSelector extends StatelessWidget {
     );
   }
 }
-

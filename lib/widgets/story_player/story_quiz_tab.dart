@@ -156,6 +156,34 @@ class StoryQuizTab extends StatelessWidget {
                   height: 1.4,
                 ),
               ),
+              if (currentQuiz.visualClueUrl.trim().isNotEmpty &&
+                  currentQuiz.visualClueUrl.trim().toLowerCase() != 'string' &&
+                  currentQuiz.visualClueUrl.trim().toLowerCase() != 'null' &&
+                  !currentQuiz.visualClueUrl.trim().toLowerCase().endsWith('/string')) ...[
+                const SizedBox(height: 12),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(16),
+                  child: Container(
+                    constraints: const BoxConstraints(maxHeight: 180),
+                    width: double.infinity,
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: AppColors.outline.withValues(alpha: 0.5),
+                        width: 1.2,
+                      ),
+                    ),
+                    child: Image.network(
+                      currentQuiz.visualClueUrl.trim(),
+                      fit: BoxFit.contain,
+                      alignment: Alignment.center,
+                      loadingBuilder: appImageLoadingBuilder,
+                      errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                    ),
+                  ),
+                ),
+              ],
               const SizedBox(height: 14),
 
               // Options

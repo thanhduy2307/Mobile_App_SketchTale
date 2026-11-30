@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../state/app_state.dart';
+import '../../theme/app_theme.dart';
 import '../../utils/responsive.dart';
 import 'components/home_creation_gates.dart';
 import 'components/home_greeting_card.dart';
@@ -14,7 +15,7 @@ export 'home_styles.dart';
 /// - Controller: [HomeController]
 /// - Stylesheet: [HomeStyles]
 /// - Components: [HomeGreetingCard], [HomeCreationGates], [HomeTodayStories]
-class HomeScreen extends StatelessWidget {
+class HomeScreen extends StatefulWidget {
   final AppState appState;
   final VoidCallback onOpenDrawing;
   final VoidCallback onOpenLibrary;
@@ -27,47 +28,74 @@ class HomeScreen extends StatelessWidget {
   });
 
   @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        widget.appState.syncChildProfileExtras();
+      }
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final state = appState;
+    final state = widget.appState;
     final isTablet = Responsive.isTabletOrDesktop(context);
     final featured = HomeController.getFeaturedStories(state);
 
-    return SingleChildScrollView(
-      physics: const BouncingScrollPhysics(),
-      padding: EdgeInsets.symmetric(
-        horizontal: Responsive.horizontalPadding(context),
-        vertical: isTablet ? 16 : 12,
-      ),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: Responsive.kMaxContentWidth),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // 1. Loi chao cua be
-              HomeGreetingCard(state: state),
+    return RefreshIndicator(
+      onRefresh: () async {
+        await Future.wait([
+          state.fetchStoryTemplates(),
+          state.syncChildProfileExtras(),
+        ]);
+      },
+      color: AppColors.primaryContainer,
+      backgroundColor: AppColors.surfaceContainerLowest,
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(
+          parent: BouncingScrollPhysics(),
+        ),
+        padding: EdgeInsets.symmetric(
+          horizontal: Responsive.horizontalPadding(context),
+          vertical: isTablet ? 16 : 12,
+        ),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: Responsive.kMaxContentWidth),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // 1. Loi chao cua be
+                HomeGreetingCard(state: state),
 
-              const SizedBox(height: 16),
+                const SizedBox(height: 16),
 
-              // 2. Goi Y Truyen Hom Nay
-              HomeTodayStories(
-                story1: featured.story1,
-                story2: featured.story2,
-                onStorySelected: (story) => HomeController.openStory(context, state, story),
-                onOpenLibrary: onOpenLibrary,
-              ),
+                // 2. Goi Y Truyen Hom Nay (Lay tu API /api/child-profiles/{id}/story-recommends)
+                HomeTodayStories(
+                  story1: featured.story1,
+                  story2: featured.story2,
+                  onStorySelected: (story) => HomeController.openStory(context, state, story),
+                  onOpenLibrary: widget.onOpenLibrary,
+                ),
 
-              const SizedBox(height: 20),
+                const SizedBox(height: 20),
 
-              // 3. Khong Gian Sang Tao
-              HomeCreationGates(
-                isTablet: isTablet,
-                onOpenDrawing: onOpenDrawing,
-                onOpenLibrary: onOpenLibrary,
-              ),
+                // 3. Khong Gian Sang Tao
+                HomeCreationGates(
+                  isTablet: isTablet,
+                  onOpenDrawing: widget.onOpenDrawing,
+                  onOpenLibrary: widget.onOpenLibrary,
+                ),
 
-              const SizedBox(height: 20),
-            ],
+                const SizedBox(height: 20),
+              ],
+            ),
           ),
         ),
       ),

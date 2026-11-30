@@ -139,7 +139,6 @@ class StoryOptionsSheet extends StatelessWidget {
     final rawTheme = theme?.name?.trim() ?? '';
     final themeName = rawTheme.isNotEmpty ? rawTheme : 'Khám Phá';
     final themeColor = LibraryStyles.getThemeColor(themeName);
-    final durationMinutes = (template.totalPageNumbers * 2).clamp(3, 15);
 
     final rawDesc = template.description.trim();
     final displayDesc = rawDesc.isNotEmpty
@@ -283,7 +282,7 @@ class StoryOptionsSheet extends StatelessWidget {
                                   borderRadius: BorderRadius.circular(999),
                                 ),
                                 child: Text(
-                                  '${template.totalPageNumbers} trang • $durationMinutes phút',
+                                  '${template.totalPageNumbers} trang',
                                   style: const TextStyle(
                                     fontSize: 10,
                                     fontWeight: FontWeight.bold,
@@ -369,9 +368,7 @@ class StoryOptionsSheet extends StatelessWidget {
                   borderColor: const Color(0xFFBAE6FD),
                   title: 'Hóa Thân Vào Truyện',
                   titleColor: const Color(0xFF0369A1),
-                  subtitle: (heroCharacter != null && heroCharacter!.name.isNotEmpty)
-                      ? 'Cùng bạn ${heroCharacter!.name} bước vào câu chuyện'
-                      : 'Đưa bạn nhỏ của bé trở thành nhân vật chính phiêu lưu',
+                  subtitle: 'Đưa bạn nhỏ của bé trở thành nhân vật chính phiêu lưu',
                   subtitleColor: const Color(0xFF0284C7),
                   arrowColor: const Color(0xFF0284C7),
                   leadingIcon: Container(
@@ -385,39 +382,12 @@ class StoryOptionsSheet extends StatelessWidget {
                         width: 1.5,
                       ),
                     ),
-                    child: ClipOval(
-                      child: (heroCharacter != null &&
-                              heroCharacter!.avatarAsset.isNotEmpty)
-                          ? (heroCharacter!.avatarAsset.startsWith('http')
-                              ? Image.network(
-                                  heroCharacter!.avatarAsset,
-                                  width: 48,
-                                  height: 48,
-                                  fit: BoxFit.cover,
-                                  errorBuilder: (_, _, _) => const Icon(
-                                    Icons.auto_awesome_rounded,
-                                    size: 24,
-                                    color: Color(0xFF0284C7),
-                                  ),
-                                )
-                              : Image.asset(
-                                  heroCharacter!.avatarAsset,
-                                  width: 48,
-                                  height: 48,
-                                  fit: BoxFit.cover,
-                                  errorBuilder: (_, _, _) => const Icon(
-                                    Icons.auto_awesome_rounded,
-                                    size: 24,
-                                    color: Color(0xFF0284C7),
-                                  ),
-                                ))
-                          : const Center(
-                              child: Icon(
-                                Icons.auto_awesome_rounded,
-                                size: 24,
-                                color: Color(0xFF0284C7),
-                              ),
-                            ),
+                    child: const Center(
+                      child: Icon(
+                        Icons.auto_awesome_rounded,
+                        size: 26,
+                        color: Color(0xFF0284C7),
+                      ),
                     ),
                   ),
                 ),

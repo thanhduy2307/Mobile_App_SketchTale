@@ -189,6 +189,29 @@ class AppConfig {
   /// 7. GET /api/child-profiles/{id}/daily-character-limit
   static String childProfileDailyCharacterLimitUrl(String id) => '$baseUrl/api/child-profiles/$id/daily-character-limit';
 
+  /// 8. GET / PUT /api/child-profiles/{id}/allowed-themes (Danh sách chủ đề giáo dục phụ huynh cho phép bé)
+  static String childProfileAllowedThemesUrl(String id) =>
+      '$baseUrl/api/child-profiles/$id/allowed-themes';
+
+  /// 9. GET / PUT /api/child-profiles/{id}/story-recommends (Danh sách truyện mẫu phụ huynh đề xuất cho bé)
+  static String childProfileStoryRecommendsUrl(String id) =>
+      '$baseUrl/api/child-profiles/$id/story-recommends';
+
+  // ==========================================
+  // GENERATED STORY ENDPOINTS (Child Personalized Story Sessions)
+  // ==========================================
+  /// 1. POST /api/generated-stories/generate (Tạo phiên truyện cá nhân hóa cho bé từ StoryTemplateId)
+  static String get generatedStoryGenerateUrl =>
+      '$baseUrl/api/generated-stories/generate';
+
+  /// 2. GET /api/generated-stories/{id} (Chi tiết phiên truyện đã tạo kèm mappings)
+  static String generatedStoryByIdUrl(String id) =>
+      '$baseUrl/api/generated-stories/$id';
+
+  /// 3. GET /api/generated-stories/child-profiles/{childProfileId} (Danh sách truyện đã tạo của bé)
+  static String generatedStoriesByChildUrl(String childProfileId) =>
+      '$baseUrl/api/generated-stories/child-profiles/$childProfileId';
+
   // ==========================================
   // VOCABULARY TEMPLATE SWAGGER ENDPOINTS (Child View-Only Learning)
   // ==========================================

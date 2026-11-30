@@ -39,6 +39,18 @@ class StoryRoleTemplate {
   /// Helper getter alias for roleName
   String get name => roleName;
 
+  /// Tên vai diễn đã gộp bỏ số thứ tự trang/pose ở cuối (ví dụ: "Thỏ 1", "Thỏ 2" -> "Thỏ")
+  String get baseRoleName => extractBaseRoleName(roleName);
+
+  /// Chuẩn hóa tên vai diễn gốc bằng cách bỏ số thứ tự ở cuối
+  static String extractBaseRoleName(String rawName) {
+    final cleaned = rawName
+        .trim()
+        .replaceAll(RegExp(r'[\s_\-#()]*\d+\s*\)?$'), '')
+        .trim();
+    return cleaned.isNotEmpty ? cleaned : rawName.trim();
+  }
+
   /// Full URL for role default visual asset
   String get fullDefaultAssetUrl => AppConfig.resolveImageUrl(defaultAssetUrl);
 
@@ -136,5 +148,69 @@ class StoryRoleTemplate {
       updatedAt: updatedAt ?? this.updatedAt,
       updateBy: updateBy ?? this.updateBy,
     );
+  }
+}
+
+/// Nhóm các vai diễn cùng một nhân vật xuyên suốt nhiều trang truyện
+/// (Ví dụ: gộp "Thỏ 1", "Thỏ 2", "Thỏ 3" thành 1 nhóm vai diễn duy nhất là "Thỏ").
+class StoryRoleGroup {
+  final String baseName;
+  final StoryRoleTemplate primaryRole;
+  final List<StoryRoleTemplate> roles;
+
+  const StoryRoleGroup({
+    required this.baseName,
+    required this.primaryRole,
+    required this.roles,
+  });
+
+  String get id => primaryRole.id;
+
+  StoryRoleType get storyRoleType => primaryRole.storyRoleType;
+
+  String get fullDefaultAssetUrl {
+    for (final r in roles) {
+      if (r.fullDefaultAssetUrl.isNotEmpty) {
+        return r.fullDefaultAssetUrl;
+      }
+    }
+    return primaryRole.fullDefaultAssetUrl;
+  }
+
+  bool containsRoleId(String? roleId) {
+    if (roleId == null || roleId.isEmpty) return false;
+    final clean = roleId.toLowerCase().trim();
+    return roles.any((r) => r.id.toLowerCase().trim() == clean);
+  }
+
+  /// Gom danh sách `StoryRoleTemplate` của truyện thành các nhóm nhân vật duy nhất theo `baseRoleName`
+  static List<StoryRoleGroup> groupRoles(List<StoryRoleTemplate> rawRoles) {
+    if (rawRoles.isEmpty) return const [];
+    final map = <String, List<StoryRoleTemplate>>{};
+    final displayNames = <String, String>{};
+
+    for (final role in rawRoles) {
+      final base = role.baseRoleName;
+      final key = base.toLowerCase().trim();
+      if (key.isEmpty) continue;
+      map.putIfAbsent(key, () => <StoryRoleTemplate>[]).add(role);
+      displayNames.putIfAbsent(key, () => base);
+    }
+
+    final groups = <StoryRoleGroup>[];
+    for (final entry in map.entries) {
+      final list = entry.value;
+      if (list.isEmpty) continue;
+      final baseName = displayNames[entry.key] ?? list.first.baseRoleName;
+      final primary = list.first.copyWith(roleName: baseName);
+      groups.add(
+        StoryRoleGroup(
+          baseName: baseName,
+          primaryRole: primary,
+          roles: list,
+        ),
+      );
+    }
+    return groups;
   }
 }

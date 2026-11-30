@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../utils/app_config.dart';
+import 'backend_enums.dart';
 import 'vocabulary_template.dart';
 import 'story_quiz_template.dart';
 import 'story_role_template.dart';
@@ -14,6 +15,7 @@ export 'story_animation.dart';
 export 'reading_log_quiz.dart';
 export 'auth_models.dart';
 export 'character_mapping.dart';
+export 'generated_story.dart';
 export 'char_type.dart';
 export 'content_report.dart';
 export 'credit_cost.dart';
@@ -38,6 +40,7 @@ class KidCharacter {
   final String description;
   final String drawingUrl;
   final String avatar3dUrl;
+  final CharacterStatus? status;
   final bool isParentApproved;
   final String voicePhrase;
   final Color themeColor;
@@ -52,6 +55,7 @@ class KidCharacter {
     required this.description,
     required this.drawingUrl,
     required this.avatar3dUrl,
+    this.status,
     required this.isParentApproved,
     required this.voicePhrase,
     required this.themeColor,
@@ -63,18 +67,28 @@ class KidCharacter {
   /// Avatar URL (ưu tiên ảnh 3D, nếu chưa có thì dùng ảnh nét vẽ)
   String get avatarAsset => avatar3dUrl.isNotEmpty ? avatar3dUrl : drawingUrl;
 
+  /// Status an toàn không bao giờ null, tự động ánh xạ theo enum backend
+  CharacterStatus get effectiveStatus {
+    if (status != null) return status!;
+    return isParentApproved ? CharacterStatus.approved : CharacterStatus.preview;
+  }
+
   KidCharacter copyWith({
     String? name,
     String? title,
     String? description,
     String? drawingUrl,
     String? avatar3dUrl,
+    CharacterStatus? status,
     bool? isParentApproved,
     String? voicePhrase,
     Color? themeColor,
     String? assignedRole,
     String? personality,
   }) {
+    final newStatus = status ?? this.status ?? (isParentApproved == true ? CharacterStatus.approved : CharacterStatus.preview);
+    final bool newApproved = isParentApproved ??
+        (newStatus == CharacterStatus.approved ? true : this.isParentApproved);
     return KidCharacter(
       id: id,
       name: name ?? this.name,
@@ -82,7 +96,8 @@ class KidCharacter {
       description: description ?? this.description,
       drawingUrl: drawingUrl ?? this.drawingUrl,
       avatar3dUrl: avatar3dUrl ?? this.avatar3dUrl,
-      isParentApproved: isParentApproved ?? this.isParentApproved,
+      status: newStatus,
+      isParentApproved: newApproved,
       voicePhrase: voicePhrase ?? this.voicePhrase,
       themeColor: themeColor ?? this.themeColor,
       assignedRole: assignedRole ?? this.assignedRole,
@@ -92,8 +107,11 @@ class KidCharacter {
   }
 
   Map<String, dynamic> toJson() {
+    final s = effectiveStatus;
     return {
       'id': id,
+      'status': s.index,
+      'characterStatus': s.name,
       'name': name,
       'title': title,
       'description': description,
@@ -109,10 +127,17 @@ class KidCharacter {
   }
 
   factory KidCharacter.fromJson(Map<String, dynamic> json) {
-    final statusVal = json['status'];
-    final bool isApproved = statusVal == 2 ||
-        statusVal == 'Approved' ||
-        statusVal == 'approved' ||
+    final rawStatus = json['status'] ?? json['characterStatus'];
+    final CharacterStatus charStatus;
+    if (rawStatus != null) {
+      charStatus = CharacterStatus.fromValue(rawStatus);
+    } else if (json['isParentApproved'] == true) {
+      charStatus = CharacterStatus.approved;
+    } else {
+      charStatus = CharacterStatus.preview;
+    }
+
+    final bool isApproved = charStatus == CharacterStatus.approved ||
         json['isParentApproved'] == true;
 
     final charId = json['characterId']?.toString() ??
@@ -143,6 +168,7 @@ class KidCharacter {
       description: prompt,
       drawingUrl: drawingUrl,
       avatar3dUrl: avatar3dUrl,
+      status: charStatus,
       isParentApproved: isApproved,
       voicePhrase: json['voicePhrase']?.toString() ??
           'Chào bé yêu, tớ là bạn $charName!',
@@ -324,10 +350,31 @@ class StoryPageSubtitleItem {
   }
 }
 
+/// Thông tin mở rộng của một Slot trong `compositionJson.slotExtensions` & `compositionJson.assets`
+class StorySlotExtensionMeta {
+  final String slotId;
+  final int layer;
+  final double rotation;
+  final String anchor;
+  final String? roleId;
+  final String? roleName;
+  final String? assetUrl;
+
+  const StorySlotExtensionMeta({
+    required this.slotId,
+    this.layer = 1,
+    this.rotation = 0.0,
+    this.anchor = 'center',
+    this.roleId,
+    this.roleName,
+    this.assetUrl,
+  });
+}
+
 /// Parse và quản lý Timeline compositionJson của từng trang truyện:
 /// - Trích xuất phụ đề subtitles theo thời gian thực (startMs, durationMs, text)
 /// - Ghép fullSubtitleText thay thế triệt để rawText cũ của server
-/// - Trích xuất audio và animation clips từ timeline
+/// - Trích xuất audio, animation clips, slotExtensions và assets từ timeline
 class StoryPageComposition {
   final String? rawJson;
   final List<StoryPageSubtitleItem> subtitles;
@@ -335,6 +382,8 @@ class StoryPageComposition {
   final String? audioUrl;
   final double? timelineDurationMs;
   final List<StoryAnimationClip> animationClips;
+  final List<CharacterSlotTemplate> slots;
+  final Map<String, StorySlotExtensionMeta> slotExtensions;
 
   const StoryPageComposition({
     this.rawJson,
@@ -343,6 +392,8 @@ class StoryPageComposition {
     this.audioUrl,
     this.timelineDurationMs,
     this.animationClips = const [],
+    this.slots = const [],
+    this.slotExtensions = const {},
   });
 
   factory StoryPageComposition.parse(dynamic rawInput, {String fallbackText = ''}) {
@@ -442,8 +493,79 @@ class StoryPageComposition {
       timelineDuration = lastSub.startMs + lastSub.durationMs;
     }
 
-    // 4. Animation clips từ timeline
+    // 4. Parse assets & slotExtensions từ compositionJson (chứa URL ảnh nhân vật, roleId, tên vai, layer, rotation, anchor của từng trang)
+    final imageAssetById = <String, ({String url, String name})>{};
+    if (rawAssets is List) {
+      for (final asset in rawAssets) {
+        if (asset is Map) {
+          final aId = asset['id']?.toString().trim() ?? '';
+          final aKind = asset['kind']?.toString().toLowerCase() ?? '';
+          final aUrl = asset['url']?.toString().trim() ?? '';
+          final aName = asset['name']?.toString().trim() ?? '';
+          if (aId.isNotEmpty &&
+              aUrl.isNotEmpty &&
+              aUrl != 'string' &&
+              (aKind == 'image' || aId.startsWith('role-default:'))) {
+            imageAssetById[aId] = (url: aUrl, name: aName);
+          }
+        }
+      }
+    }
+
+    final parsedSlotExtensions = <String, StorySlotExtensionMeta>{};
+    final rawSlotExt = map['slotExtensions'] ?? map['SlotExtensions'];
+    if (rawSlotExt is Map) {
+      for (final entry in rawSlotExt.entries) {
+        final slotId = entry.key.toString().trim();
+        final val = entry.value;
+        if (slotId.isEmpty || val is! Map) continue;
+        final extMap = Map<String, dynamic>.from(val);
+        final layerVal = extMap['layer'];
+        final rotVal = extMap['rotation'];
+        final anchorVal = extMap['anchor']?.toString().trim();
+        final assetId = extMap['assetId']?.toString().trim() ?? '';
+
+        String? roleId;
+        if (assetId.startsWith('role-default:')) {
+          roleId = assetId.substring('role-default:'.length).trim();
+        }
+        final assetInfo = imageAssetById[assetId];
+        String? roleName;
+        if (assetInfo != null && assetInfo.name.isNotEmpty) {
+          final parts = assetInfo.name.split('·');
+          roleName = parts.last.trim();
+        }
+
+        parsedSlotExtensions[slotId.toLowerCase()] = StorySlotExtensionMeta(
+          slotId: slotId,
+          layer: layerVal is int
+              ? layerVal
+              : int.tryParse(layerVal?.toString() ?? '') ?? 1,
+          rotation: rotVal is num
+              ? rotVal.toDouble()
+              : double.tryParse(rotVal?.toString() ?? '') ?? 0.0,
+          anchor: (anchorVal != null && anchorVal.isNotEmpty)
+              ? anchorVal
+              : 'center',
+          roleId: (roleId != null && roleId.isNotEmpty) ? roleId : null,
+          roleName: (roleName != null && roleName.isNotEmpty) ? roleName : null,
+          assetUrl: assetInfo?.url,
+        );
+      }
+    }
+
+    // 5. Animation clips và slots từ timeline compositionJson
     final clips = StoryAnimationClip.parsePageClips(Map<String, dynamic>.from(map));
+    final rawCompSlots = map['slots'] ??
+        map['Slots'] ??
+        map['characterSlots'] ??
+        map['CharacterSlots'];
+    final compSlots = rawCompSlots is List
+        ? rawCompSlots
+            .whereType<Map>()
+            .map((s) => CharacterSlotTemplate.fromJson(Map<String, dynamic>.from(s)))
+            .toList()
+        : const <CharacterSlotTemplate>[];
 
     return StoryPageComposition(
       rawJson: rawJsonStr,
@@ -452,6 +574,8 @@ class StoryPageComposition {
       audioUrl: audioUrl,
       timelineDurationMs: timelineDuration,
       animationClips: clips,
+      slots: compSlots,
+      slotExtensions: parsedSlotExtensions,
     );
   }
 
@@ -481,6 +605,7 @@ class StoryPage {
   final List<StoryAnimationClip> animationClips;
   final List<VocabularyTemplate> vocabularies;
   final List<StoryPageSubtitleItem> subtitles;
+  final Map<String, StorySlotExtensionMeta> slotExtensions;
 
   const StoryPage({
     this.id,
@@ -498,6 +623,7 @@ class StoryPage {
     this.animationClips = const [],
     this.vocabularies = const [],
     this.subtitles = const [],
+    this.slotExtensions = const {},
   });
 
   /// Lấy câu phụ đề tương ứng với thời điểm phát hiện tại (playheadMs)
@@ -530,6 +656,7 @@ class StoryPage {
     List<StoryAnimationClip>? animationClips,
     List<VocabularyTemplate>? vocabularies,
     List<StoryPageSubtitleItem>? subtitles,
+    Map<String, StorySlotExtensionMeta>? slotExtensions,
   }) {
     return StoryPage(
       id: id ?? this.id,
@@ -547,6 +674,7 @@ class StoryPage {
       animationClips: animationClips ?? this.animationClips,
       vocabularies: vocabularies ?? this.vocabularies,
       subtitles: subtitles ?? this.subtitles,
+      slotExtensions: slotExtensions ?? this.slotExtensions,
     );
   }
 }
@@ -812,12 +940,15 @@ class StoryTemplatePage {
     // Hop nhat animation clips tu timeline va root DTO
     final rootClips = StoryAnimationClip.parsePageClips(json);
     final combinedClips = <StoryAnimationClip>[];
-    final seenClipIds = <String>{};
+    final seenClipKeys = <String>{};
     for (final c in [...comp.animationClips, ...rootClips]) {
-      if (seenClipIds.add(c.id)) {
+      final key = '${c.id}:${c.targetId}:${c.startMs}:${c.kind}';
+      if (seenClipKeys.add(key)) {
         combinedClips.add(c);
       }
     }
+
+    final effectiveSlots = parsedSlots.isNotEmpty ? parsedSlots : comp.slots;
 
     return StoryTemplatePage(
       id: idVal.toString(),
@@ -828,7 +959,7 @@ class StoryTemplatePage {
       imageUrl: cleanBg,
       rawText: effectiveText,
       audioNarrationUrl: finalAudio,
-      slots: parsedSlots,
+      slots: effectiveSlots,
       animationClips: combinedClips,
       composition: comp,
     );
@@ -847,6 +978,7 @@ class StoryTemplate {
   final String coverImageUrl;
   final int totalPageNumbers;
   final int status;
+  final bool? parentAllow;
   final String? createdAt;
   final EducationTheme? educationTheme;
   final List<StoryTemplatePage> pages;
@@ -860,6 +992,7 @@ class StoryTemplate {
     required this.coverImageUrl,
     required this.totalPageNumbers,
     required this.status,
+    this.parentAllow,
     this.createdAt,
     this.educationTheme,
     this.pages = const [],
@@ -873,6 +1006,14 @@ class StoryTemplate {
     final themeId = json['educationThemeId'] as String? ?? '';
     final theme = themesMap != null ? themesMap[themeId] : null;
 
+    final rawParentAllow = json['parentAllow'] ??
+        json['parentAllowed'] ??
+        json['isParentAllowed'] ??
+        json['isParentAllow'];
+    final bool? parentAllow = rawParentAllow is bool
+        ? rawParentAllow
+        : (rawParentAllow is num ? rawParentAllow == 1 : null);
+
     return StoryTemplate(
       id: json['id'] as String? ?? '',
       educationThemeId: themeId,
@@ -882,6 +1023,7 @@ class StoryTemplate {
       coverImageUrl: json['coverImageUrl'] as String? ?? '',
       totalPageNumbers: json['totalPageNumbers'] as int? ?? 2,
       status: json['status'] as int? ?? 2,
+      parentAllow: parentAllow,
       createdAt: json['createdAt'] as String?,
       educationTheme: theme,
       pages: pages ?? const [],
@@ -891,6 +1033,8 @@ class StoryTemplate {
   StoryTemplate copyWith({
     EducationTheme? educationTheme,
     List<StoryTemplatePage>? pages,
+    int? status,
+    bool? parentAllow,
   }) {
     return StoryTemplate(
       id: id,
@@ -900,11 +1044,27 @@ class StoryTemplate {
       ageGroup: ageGroup,
       coverImageUrl: coverImageUrl,
       totalPageNumbers: totalPageNumbers,
-      status: status,
+      status: status ?? this.status,
+      parentAllow: parentAllow ?? this.parentAllow,
       createdAt: createdAt,
       educationTheme: educationTheme ?? this.educationTheme,
       pages: pages ?? this.pages,
     );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'educationThemeId': educationThemeId,
+      'title': title,
+      'description': description,
+      'ageGroup': ageGroup,
+      'coverImageUrl': coverImageUrl,
+      'totalPageNumbers': totalPageNumbers,
+      'status': status,
+      if (parentAllow != null) 'parentAllow': parentAllow,
+      'createdAt': createdAt,
+    };
   }
 
   String get fullCoverUrl => AppConfig.resolveImageUrl(coverImageUrl);
@@ -983,99 +1143,13 @@ class StoryTemplate {
           slots: p.slots,
           animationClips: p.animationClips,
           subtitles: p.composition?.subtitles ?? const [],
+          slotExtensions: p.composition?.slotExtensions ?? const {},
         );
       }).toList();
       basePages.sort((a, b) => a.pageNumber.compareTo(b.pageNumber));
-
-      // Neu backend tong so trang lon hon so trang da tao, bo sung cac trang con lai
-      while (totalPageNumbers > 0 && basePages.length < totalPageNumbers) {
-        final nextNum = basePages.length + 1;
-        basePages.add(
-          StoryPage(
-            id: '$id-fallback-page-$nextNum',
-            pageNumber: nextNum,
-            imageUrl: cleanCover,
-            textContent: 'Trang $nextNum: Bé hãy cùng khám phá tiếp câu chuyện "$title" thật kỳ diệu nhé!',
-            englishSubtitle: 'Page $nextNum: Let us continue exploring "$title" together!',
-            chapterTitle: 'Trang $nextNum: $title',
-            narratorName: 'Chú Gấu Pô',
-            audioNarrationUrl: AppConfig.fallbackAudioUrlForPage(nextNum),
-          ),
-        );
-      }
       storyPages = basePages;
-    } else if (id == '21a89526-20b1-471b-bce0-bc23c4fb7418' || title.toLowerCase().contains('bobby')) {
-      storyPages = [
-        StoryPage(
-          id: 'b9e0a450-f357-48b5-a27d-b31ce11df38d',
-          pageNumber: 1,
-          imageUrl: fullCoverUrl,
-          textContent: 'Bobby và những người bạn bước vào khu vườn kỳ diệu...',
-          englishSubtitle: 'Bobby steps into the magical garden...',
-          chapterTitle: 'Trang 1: $title',
-          narratorName: 'Chú Gấu Pô',
-          slots: const [
-            CharacterSlotTemplate(
-              id: 'bobby-slot-1',
-              storyPageId: 'b9e0a450-f357-48b5-a27d-b31ce11df38d',
-              posX: 67.0,
-              posY: 60.0,
-              scale: 1.05,
-            ),
-          ],
-        ),
-        StoryPage(
-          id: 'p2-$id',
-          pageNumber: 2,
-          imageUrl: fullCoverUrl,
-          textContent: 'Bobby cùng bạn nhỏ tưới nước cho mầm cây xinh xắn...',
-          englishSubtitle: 'Bobby waters the lovely seedling...',
-          chapterTitle: 'Trang 2: $title',
-          narratorName: 'Chú Gấu Pô',
-        ),
-        StoryPage(
-          id: '8151605a-1d43-4d7b-9a51-71abd97f04f0',
-          pageNumber: 3,
-          imageUrl: fullCoverUrl,
-          textContent: 'Bobby nhìn thấy những bông hoa rực rỡ hé nở...',
-          englishSubtitle: 'Bobby sees the colorful flowers blooming...',
-          chapterTitle: 'Trang 3: $title',
-          narratorName: 'Chú Gấu Pô',
-        ),
-        StoryPage(
-          id: '782a765f-c333-417b-8b41-0addce91ff07',
-          pageNumber: 4,
-          imageUrl: fullCoverUrl,
-          textContent: 'Bobby nhận ra món quà quý giá chính là tình yêu thiên nhiên...',
-          englishSubtitle: 'Bobby realizes the gift is love for nature...',
-          chapterTitle: 'Trang 4: $title',
-          narratorName: 'Chú Gấu Pô',
-        ),
-        StoryPage(
-          id: 'p5-$id',
-          pageNumber: 5,
-          imageUrl: fullCoverUrl,
-          textContent: 'Bobby mỉm cười và chia sẻ niềm vui cùng bạn bè...',
-          englishSubtitle: 'Bobby smiles and shares joy with friends...',
-          chapterTitle: 'Trang 5: $title',
-          narratorName: 'Chú Gấu Pô',
-        ),
-      ];
     } else {
-      final total = (totalPageNumbers > 0) ? totalPageNumbers : 3;
-      storyPages = List.generate(total, (i) {
-        final pageNum = i + 1;
-        return StoryPage(
-          id: '$id-fallback-page-$pageNum',
-          pageNumber: pageNum,
-          imageUrl: cleanCover,
-          textContent: 'Trang $pageNum: Câu chuyện "$title" đang mở ra hành trình kỳ diệu dành cho bé.',
-          englishSubtitle: 'Page $pageNum: A wonderful journey begins for you.',
-          chapterTitle: 'Trang $pageNum: $title',
-          narratorName: 'Chú Gấu Pô',
-          audioNarrationUrl: AppConfig.fallbackAudioUrlForPage(pageNum),
-        );
-      });
+      storyPages = const [];
     }
 
     return Story(
@@ -1085,9 +1159,9 @@ class StoryTemplate {
       coverUrl: fullCoverUrl,
       ageRange: ageGroupTitle,
       category: themeName,
-      totalPages: (totalPageNumbers > 0)
-          ? totalPageNumbers
-          : (storyPages.isNotEmpty ? storyPages.length : 3),
+      totalPages: storyPages.isNotEmpty
+          ? storyPages.length
+          : (totalPageNumbers > 0 ? totalPageNumbers : 0),
       currentPage: 1,
       isCompleted: false,
       durationMinutes: (storyPages.length * 2).clamp(3, 15),

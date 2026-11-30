@@ -114,12 +114,16 @@ class _QuizRewardScreenState extends State<QuizRewardScreen>
 
                   const SizedBox(height: 14),
 
-                  // 2. Thẻ câu hỏi kèm Mascot & Giọng đọc CM
+                  // 2. Thẻ câu hỏi kèm Mascot, Ảnh CM & Giọng đọc CM
                   QuizQuestionCard(
                     quiz: quiz,
                     story: widget.story,
+                    hasAudio: _controller.hasQuestionAudio,
+                    questionPicUrl: _controller.questionPicUrl,
                     isPlayingAudio: _controller.isPlayingAudio,
-                    onPlayAudio: () => _controller.playQuestionAudio(context, widget.story),
+                    onPlayAudio: _controller.hasQuestionAudio
+                        ? () => _controller.playQuestionAudio(context, widget.story)
+                        : null,
                   ),
 
                   const SizedBox(height: 18),

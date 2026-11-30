@@ -58,22 +58,28 @@ class SubmitQuizAnswerResult {
   });
 
   factory SubmitQuizAnswerResult.fromJson(Map<String, dynamic> json) {
+    final Map<String, dynamic> target = (json['data'] is Map<String, dynamic>)
+        ? json['data'] as Map<String, dynamic>
+        : (json['value'] is Map<String, dynamic>)
+            ? json['value'] as Map<String, dynamic>
+            : json;
+
     return SubmitQuizAnswerResult(
-      id: json['id']?.toString() ?? '',
-      childProfileId: json['childProfileId']?.toString() ?? '',
-      readingLogId: json['readingLogId']?.toString() ?? '',
-      storyQuizTemplateId: json['storyQuizTemplateId']?.toString() ?? '',
-      selectedOptionIndex: _asInt(json['selectedOptionIndex']),
-      correctOptionIndex: _asInt(json['correctOptionIndex']),
-      isCorrect: _asBool(json['isCorrect']),
-      quizScore: _asInt(json['quizScore']),
-      responseTimeSeconds: _asInt(json['responseTimeSeconds']),
-      message: json['message']?.toString() ?? '',
-      currentAnsweredCount: _asInt(json['currentAnsweredCount']),
-      totalQuestions: _asInt(json['totalQuestions']),
-      completionPercentage: _asDouble(json['completionPercentage']),
-      isQuizCompleted: _asBool(json['isQuizCompleted']),
-      stars: _asInt(json['stars']),
+      id: (target['id'] ?? target['Id'] ?? '').toString(),
+      childProfileId: (target['childProfileId'] ?? target['ChildProfileId'] ?? '').toString(),
+      readingLogId: (target['readingLogId'] ?? target['ReadingLogId'] ?? '').toString(),
+      storyQuizTemplateId: (target['storyQuizTemplateId'] ?? target['StoryQuizTemplateId'] ?? '').toString(),
+      selectedOptionIndex: _asInt(target['selectedOptionIndex'] ?? target['SelectedOptionIndex']),
+      correctOptionIndex: _asInt(target['correctOptionIndex'] ?? target['CorrectOptionIndex']),
+      isCorrect: _asBool(target['isCorrect'] ?? target['IsCorrect']),
+      quizScore: _asInt(target['quizScore'] ?? target['QuizScore']),
+      responseTimeSeconds: _asInt(target['responseTimeSeconds'] ?? target['ResponseTimeSeconds']),
+      message: (target['message'] ?? target['Message'] ?? '').toString(),
+      currentAnsweredCount: _asInt(target['currentAnsweredCount'] ?? target['CurrentAnsweredCount']),
+      totalQuestions: _asInt(target['totalQuestions'] ?? target['TotalQuestions']),
+      completionPercentage: _asDouble(target['completionPercentage'] ?? target['CompletionPercentage']),
+      isQuizCompleted: _asBool(target['isQuizCompleted'] ?? target['IsQuizCompleted']),
+      stars: _asInt(target['stars'] ?? target['Stars']),
     );
   }
 }
@@ -105,19 +111,25 @@ class ChildQuizAnswerDetail {
   });
 
   factory ChildQuizAnswerDetail.fromJson(Map<String, dynamic> json) {
+    final rawOptions = json['options'] ?? json['Options'];
+    final List<String> parsedOptions;
+    if (rawOptions is List) {
+      parsedOptions = rawOptions.map((e) => e?.toString() ?? '').toList();
+    } else {
+      parsedOptions = const [];
+    }
+
     return ChildQuizAnswerDetail(
-      storyQuizTemplateId: json['storyQuizTemplateId']?.toString() ?? '',
-      selectedOptionIndex: _asInt(json['selectedOptionIndex']),
-      correctOptionIndex: _asInt(json['correctOptionIndex']),
-      isCorrect: _asBool(json['isCorrect']),
-      quizScore: _asInt(json['quizScore']),
-      responseTimeSeconds: _asInt(json['responseTimeSeconds']),
-      questionText: json['questionText']?.toString(),
-      questionAudioUrl: json['questionAudioUrl']?.toString(),
-      questionPicUrl: json['questionPicUrl']?.toString(),
-      options: json['options'] is List
-          ? (json['options'] as List).map((e) => e?.toString() ?? '').toList()
-          : const [],
+      storyQuizTemplateId: (json['storyQuizTemplateId'] ?? json['StoryQuizTemplateId'] ?? '').toString(),
+      selectedOptionIndex: _asInt(json['selectedOptionIndex'] ?? json['SelectedOptionIndex']),
+      correctOptionIndex: _asInt(json['correctOptionIndex'] ?? json['CorrectOptionIndex']),
+      isCorrect: _asBool(json['isCorrect'] ?? json['IsCorrect']),
+      quizScore: _asInt(json['quizScore'] ?? json['QuizScore']),
+      responseTimeSeconds: _asInt(json['responseTimeSeconds'] ?? json['ResponseTimeSeconds']),
+      questionText: (json['questionText'] ?? json['QuestionText'])?.toString(),
+      questionAudioUrl: (json['questionAudioUrl'] ?? json['QuestionAudioUrl'])?.toString(),
+      questionPicUrl: (json['questionPicUrl'] ?? json['QuestionPicUrl'])?.toString(),
+      options: parsedOptions,
     );
   }
 }
@@ -149,17 +161,23 @@ class ReadingLogQuizSummary {
   });
 
   factory ReadingLogQuizSummary.fromJson(Map<String, dynamic> json) {
-    final rawAnswers = json['answers'];
+    final Map<String, dynamic> target = (json['data'] is Map<String, dynamic>)
+        ? json['data'] as Map<String, dynamic>
+        : (json['value'] is Map<String, dynamic>)
+            ? json['value'] as Map<String, dynamic>
+            : json;
+
+    final rawAnswers = target['answers'] ?? target['Answers'];
     return ReadingLogQuizSummary(
-      readingLogId: json['readingLogId']?.toString() ?? '',
-      childProfileId: json['childProfileId']?.toString() ?? '',
-      totalQuestions: _asInt(json['totalQuestions']),
-      totalAnswered: _asInt(json['totalAnswered']),
-      totalCorrectAnswers: _asInt(json['totalCorrectAnswers']),
-      completionPercentage: _asDouble(json['completionPercentage']),
-      accuracyPercentage: _asDouble(json['accuracyPercentage']),
-      isQuizCompleted: _asBool(json['isQuizCompleted']),
-      stars: _asInt(json['stars']),
+      readingLogId: (target['readingLogId'] ?? target['ReadingLogId'] ?? '').toString(),
+      childProfileId: (target['childProfileId'] ?? target['ChildProfileId'] ?? '').toString(),
+      totalQuestions: _asInt(target['totalQuestions'] ?? target['TotalQuestions']),
+      totalAnswered: _asInt(target['totalAnswered'] ?? target['TotalAnswered']),
+      totalCorrectAnswers: _asInt(target['totalCorrectAnswers'] ?? target['TotalCorrectAnswers']),
+      completionPercentage: _asDouble(target['completionPercentage'] ?? target['CompletionPercentage']),
+      accuracyPercentage: _asDouble(target['accuracyPercentage'] ?? target['AccuracyPercentage']),
+      isQuizCompleted: _asBool(target['isQuizCompleted'] ?? target['IsQuizCompleted']),
+      stars: _asInt(target['stars'] ?? target['Stars']),
       answers: rawAnswers is List
           ? rawAnswers
               .whereType<Map>()

@@ -36,11 +36,14 @@ class StoryHeaderBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final int safeTotal = totalPages > 0 ? totalPages : 1;
+
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      height: 62,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       decoration: BoxDecoration(
         color: AppColors.surfaceContainerLowest,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(22),
         border: Border.all(color: AppColors.outline, width: 1.2),
         boxShadow: const [
           BoxShadow(
@@ -53,15 +56,15 @@ class StoryHeaderBar extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          // Nút quay lại (Thư Viện)
+          // 1. Bên trái: Nút "< Thư viện"
           GestureDetector(
             onTap: onBackPressed,
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
               decoration: BoxDecoration(
                 color: AppColors.surfaceContainerLowest,
                 borderRadius: BorderRadius.circular(9999),
-                border: Border.all(color: AppColors.outline, width: 1.0),
+                border: Border.all(color: AppColors.outline, width: 1.2),
                 boxShadow: const [
                   BoxShadow(
                     color: Color(0x08001050),
@@ -73,40 +76,50 @@ class StoryHeaderBar extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(Icons.arrow_back_ios_new_rounded, size: 13, color: AppColors.secondary),
-                  const SizedBox(width: 4),
-                  Text('Thư viện', style: AppTypography.labelSm(color: AppColors.secondary)),
+                  const Icon(
+                    Icons.arrow_back_ios_new_rounded,
+                    size: 14,
+                    color: AppColors.secondary,
+                  ),
+                  const SizedBox(width: 5),
+                  Text(
+                    'Thư viện',
+                    style: AppTypography.labelMd(color: AppColors.secondary)
+                        .copyWith(fontWeight: FontWeight.w800),
+                  ),
                 ],
               ),
             ),
           ),
 
-          // Tiêu đề truyện & Điểm đánh dấu trang
+          // 2. Ở giữa: Tên truyện ("Thỏ và rùa") và thanh tiến độ trang dạng chấm tròn ("1/5")
           Expanded(
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 12),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Text(
                     title,
-                    style: AppTypography.headlineSm(color: AppColors.onSurface),
+                    style: AppTypography.headlineSm(color: AppColors.onSurface)
+                        .copyWith(fontSize: 17, fontWeight: FontWeight.w900),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.center,
                   ),
-                  const SizedBox(height: 4),
-                  // Progress Dots
+                  const SizedBox(height: 3),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      for (int i = 0; i < (totalPages > 0 ? totalPages : 1); i++)
+                      for (int i = 0; i < safeTotal; i++)
                         GestureDetector(
                           onTap: () => onPageDotTap(i),
-                          child: Container(
-                            margin: const EdgeInsets.symmetric(horizontal: 2),
-                            width: (i == currentPageIndex) ? 14 : 7,
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 200),
+                            margin: const EdgeInsets.symmetric(horizontal: 2.5),
+                            width: (i == currentPageIndex) ? 16 : 7,
                             height: 6,
                             decoration: BoxDecoration(
                               color: (i < currentPageIndex)
@@ -118,10 +131,12 @@ class StoryHeaderBar extends StatelessWidget {
                             ),
                           ),
                         ),
-                      const SizedBox(width: 6),
+                      const SizedBox(width: 8),
                       Text(
-                        '${currentPageIndex + 1}/${totalPages > 0 ? totalPages : 1}',
-                        style: AppTypography.labelSm(color: AppColors.onSurfaceVariant),
+                        '${currentPageIndex + 1}/$safeTotal',
+                        style: AppTypography.labelSm(
+                          color: AppColors.onSurfaceVariant,
+                        ).copyWith(fontWeight: FontWeight.w800),
                       ),
                     ],
                   ),
@@ -130,85 +145,45 @@ class StoryHeaderBar extends StatelessWidget {
             ),
           ),
 
-          // Nhóm nút tiện ích bên phải: Nhân vật của bé, VI/EN, Báo Cáo
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // Nút Thêm / Đổi nhân vật của bé vào truyện (mặc định ẩn)
-              if (showRolesButton && onRolesTap != null) ...[
-                GestureDetector(
-                  onTap: onRolesTap,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFEF3C7),
-                      borderRadius: BorderRadius.circular(9999),
-                      border: Border.all(color: const Color(0xFFFCD34D), width: 1.0),
-                      boxShadow: const [
-                        BoxShadow(
-                          color: Color(0x12000000),
-                          offset: Offset(0, 2),
-                          blurRadius: 0,
-                        ),
-                      ],
+          // 3. Bên phải: Nút "Nhân vật"
+          if (showRolesButton && onRolesTap != null)
+            GestureDetector(
+              onTap: onRolesTap,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFEF3C7),
+                  borderRadius: BorderRadius.circular(9999),
+                  border: Border.all(color: const Color(0xFFFCD34D), width: 1.2),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x12000000),
+                      offset: Offset(0, 2),
+                      blurRadius: 0,
                     ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.theater_comedy_rounded, size: 14, color: Color(0xFF92400E)),
-                        const SizedBox(width: 4),
-                        Text(
-                          'Nhân vật',
-                          style: AppTypography.labelSm(
-                            color: const Color(0xFF92400E),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                  ],
                 ),
-                const SizedBox(width: 6),
-              ],
-
-              // Nút song ngữ VI / EN (mặc định ẩn)
-              if (showLanguageSwitch) ...[
-                GestureDetector(
-                  onTap: onToggleEnglish,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: showEnglish
-                          ? AppColors.secondaryFixedDim.withValues(alpha: 0.6)
-                          : AppColors.surfaceContainer,
-                      borderRadius: BorderRadius.circular(9999),
-                      boxShadow: const [
-                        BoxShadow(
-                          color: Color(0xFFCFDAF2),
-                          offset: Offset(0, 2),
-                          blurRadius: 0,
-                        ),
-                      ],
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.theater_comedy_rounded,
+                      size: 16,
+                      color: Color(0xFF92400E),
                     ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.translate_rounded, color: AppColors.secondary, size: 14),
-                        const SizedBox(width: 3),
-                        Text(
-                          showEnglish ? 'EN' : 'VI',
-                          style: AppTypography.labelSm(color: AppColors.secondary),
-                        ),
-                      ],
+                    const SizedBox(width: 5),
+                    Text(
+                      'Nhân vật',
+                      style: AppTypography.labelMd(
+                        color: const Color(0xFF92400E),
+                      ).copyWith(fontWeight: FontWeight.w800),
                     ),
-                  ),
+                  ],
                 ),
-                const SizedBox(width: 6),
-              ],
-
-              if (!showRolesButton && !showLanguageSwitch)
-                const SizedBox(width: 72),
-            ],
-          ),
+              ),
+            )
+          else
+            const SizedBox(width: 96),
         ],
       ),
     );

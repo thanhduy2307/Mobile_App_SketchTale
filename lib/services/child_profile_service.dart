@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
-import '../models/child_profile.dart';
+import '../models/models.dart';
 import '../utils/app_config.dart';
 import 'api_client.dart';
 
@@ -212,5 +212,90 @@ class ChildProfileService {
       if (kDebugMode) debugPrint('[ChildProfileService] Error fetchDailyCharacterLimit: $e');
     }
     return null;
+  }
+
+  /// 8. GET /api/child-profiles/{id}/allowed-themes
+  /// Lấy danh sách các chủ đề giáo dục mà phụ huynh cho phép bé đọc
+  static Future<List<EducationTheme>> fetchAllowedThemes(
+    String id, {
+    String? token,
+  }) async {
+    if (!AppConfig.isValidUuid(id)) return const [];
+    final url = Uri.parse(AppConfig.childProfileAllowedThemesUrl(id.trim()));
+    final headers = _buildHeaders(token);
+
+    try {
+      if (kDebugMode) debugPrint('[ChildProfileService] GET $url');
+      final response = await _client.get(url, headers: headers).timeout(
+            const Duration(seconds: 12),
+          );
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        final decoded = jsonDecode(response.body);
+        final list =
+            (decoded is Map<String, dynamic> && decoded['data'] is List)
+                ? decoded['data'] as List
+                : (decoded is List ? decoded : null);
+        if (list != null) {
+          return list
+              .whereType<Map>()
+              .map(
+                (item) => EducationTheme.fromJson(
+                  Map<String, dynamic>.from(item),
+                ),
+              )
+              .toList();
+        }
+      }
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('[ChildProfileService] Error fetchAllowedThemes: $e');
+      }
+    }
+    return const [];
+  }
+
+  /// 9. GET /api/child-profiles/{id}/story-recommends
+  /// Lấy danh sách các câu chuyện mà phụ huynh đề xuất riêng cho bé
+  static Future<List<StoryTemplate>> fetchStoryRecommends(
+    String id, {
+    String? token,
+    Map<String, EducationTheme>? themesMap,
+  }) async {
+    if (!AppConfig.isValidUuid(id)) return const [];
+    final url = Uri.parse(AppConfig.childProfileStoryRecommendsUrl(id.trim()));
+    final headers = _buildHeaders(token);
+
+    try {
+      if (kDebugMode) debugPrint('[ChildProfileService] GET $url');
+      final response = await _client.get(url, headers: headers).timeout(
+            const Duration(seconds: 12),
+          );
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        final decoded = jsonDecode(response.body);
+        final list =
+            (decoded is Map<String, dynamic> && decoded['data'] is List)
+                ? decoded['data'] as List
+                : (decoded is List ? decoded : null);
+        if (list != null) {
+          return list.whereType<Map>().map((item) {
+            final itemMap = Map<String, dynamic>.from(item);
+            final targetMap = (itemMap['storyTemplate'] is Map)
+                ? Map<String, dynamic>.from(itemMap['storyTemplate'] as Map)
+                : (itemMap['story'] is Map)
+                    ? Map<String, dynamic>.from(itemMap['story'] as Map)
+                    : itemMap;
+            return StoryTemplate.fromJson(
+              targetMap,
+              themesMap: themesMap,
+            );
+          }).toList();
+        }
+      }
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('[ChildProfileService] Error fetchStoryRecommends: $e');
+      }
+    }
+    return const [];
   }
 }

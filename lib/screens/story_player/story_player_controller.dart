@@ -52,6 +52,7 @@ class StoryPlayerController extends ChangeNotifier {
   // Animation & Timeline
   AnimationController? _playheadController;
   double animationDurationMs = 4200.0;
+  String? _animatedOnceForPageKey;
   final List<FireflyParticle> particles = [];
   double screenShakeOffset = 0.0;
 
@@ -67,6 +68,7 @@ class StoryPlayerController extends ChangeNotifier {
 
   // CM Slots & Animation Clips
   final Map<String, List<CharacterSlotTemplate>> slotsCacheByPage = {};
+  final Set<String> _fetchedSlotPageKeys = {};
   List<CharacterSlotTemplate> activePageSlots = [];
   List<CharacterSlotTemplate> originalPageSlots = [];
   List<CharacterSlotTemplate> previousPageSlots = [];
@@ -93,6 +95,10 @@ class StoryPlayerController extends ChangeNotifier {
   DateTime tabQuizStartTime = DateTime.now();
   DateTime storySessionStartTime = DateTime.now();
   String? activeReadingLogId;
+
+  /// Thoi gian be da doc cau chuyen (tinh bang giay)
+  int get totalReadTimeSeconds =>
+      DateTime.now().difference(storySessionStartTime).inSeconds;
   Future<ReadingLogSession?>? _startSessionFuture;
   bool isReadingSessionCompleted = false;
 
@@ -191,15 +197,16 @@ class StoryPlayerController extends ChangeNotifier {
 
   }
 
+  /// Chạy timeline chuyển động của trang đúng 1 lần duy nhất từ đầu đến cuối (không lặp lại)
   void startTimelineLoop() {
     final ctrl = playhead;
     ctrl.duration = Duration(
-      milliseconds: animationDurationMs.round().clamp(600, 30000),
+      milliseconds: animationDurationMs.round().clamp(600, 60000),
     );
     ctrl
       ..stop()
       ..value = 0.0
-      ..repeat();
+      ..forward();
   }
 
   void toggleEnglish() {
@@ -261,27 +268,9 @@ class StoryPlayerController extends ChangeNotifier {
 
   void _handleAudioCompleted() {
     _autoAdvanceTimer?.cancel();
-    if (!isNarrationActive) return;
-
-    if (pages.isNotEmpty && currentPageIndex < pages.length - 1) {
-      // Do tre tu nhien sau khi doc xong audio (2.2s) giup be kip ngam tranh,
-      // va dong thoi dam bao tranh nen trang sau duoc tai truoc vao bo nho dem
-      _autoAdvanceTimer = Timer(const Duration(milliseconds: 2200), () {
-        if (!isNarrationActive) return;
-        if (pages.isNotEmpty && currentPageIndex < pages.length - 1) {
-          changePage(
-            currentPageIndex + 1,
-            pages,
-            autoPlayAudio: true,
-          );
-        }
-      });
-    } else if (pages.isNotEmpty && currentPageIndex >= pages.length - 1) {
-      // Da phat het audio trang cuoi cung cua truyen
-      isNarrationActive = false;
-      completeReadingSession();
-      onStoryCompleted?.call();
-    }
+    // Bỏ tự động chuyển trang khi đọc xong audio theo yêu cầu của người dùng:
+    // Dừng lại ở trang hiện tại để bé tự do ngắm tranh, tương tác và chủ động click chuyển trang.
+    notifyListeners();
   }
 
   void toggleAudio() {
@@ -344,18 +333,26 @@ class StoryPlayerController extends ChangeNotifier {
     // Cap nhat tien do doc len Backend API (PUT /api/reading-logs/{id}/progress)
     _updateProgressOnPageChange(newIndex + 1);
 
-    // Neu be da lat toi trang cuoi cung cua truyen, tu dong danh dau hoan thanh phien doc
-    if (allPages.isNotEmpty && newIndex >= allPages.length - 1) {
-      completeReadingSession();
-    }
-
     notifyListeners();
   }
 
   void _precacheNextPageArt(int currentIndex, List<StoryPage> allPages) {
+    if (currentIndex >= 0 && currentIndex < allPages.length) {
+      final curr = allPages[currentIndex];
+      audioService.precacheAudio(
+        curr.audioNarrationUrl,
+        pageNumber: curr.pageNumber,
+        storyTitle: story.title,
+      );
+    }
     if (currentIndex + 1 < allPages.length) {
       final next = allPages[currentIndex + 1];
       _precacheUrl(next.imageUrl);
+      audioService.precacheAudio(
+        next.audioNarrationUrl,
+        pageNumber: next.pageNumber,
+        storyTitle: story.title,
+      );
       final key = _pageSlotKey(next);
       final nextSlots = slotsCacheByPage[key] ?? next.slots;
       for (var i = 0; i < nextSlots.length; i++) {
@@ -368,10 +365,9 @@ class StoryPlayerController extends ChangeNotifier {
               break;
             }
           }
+        } else if (storyRoles.length == 1) {
+          matchedRole = storyRoles.first;
         }
-        matchedRole ??= (i < storyRoles.length)
-            ? storyRoles[i]
-            : (storyRoles.isNotEmpty ? storyRoles.first : null);
 
         final assigned = resolveMappedKidCharacter(
           roleId: slot.storyRoleTemplateId,
@@ -463,16 +459,7 @@ class StoryPlayerController extends ChangeNotifier {
       return null;
     }
 
-    // Neu la StoryTemplate goc, bo qua tao reading-logs vi backend chi nhan generatedStoryId
-    if (isOriginalTemplate) {
-      if (kDebugMode) {
-        debugPrint('[StoryPlayerController] Bo qua POST /api/reading-logs vi day la StoryTemplate goc: ${story.id}');
-      }
-      return null;
-    }
-
-    final candidateGenId = AppConfig.isValidUuid(story.id) ? story.id : null;
-    if (candidateGenId == null) {
+    if (!AppConfig.isValidUuid(story.id)) {
       if (kDebugMode) {
         debugPrint('[StoryPlayerController] story.id khong phai UUID hop le: ${story.id}');
       }
@@ -480,8 +467,11 @@ class StoryPlayerController extends ChangeNotifier {
     }
 
     try {
+      // Dam bao da tao GeneratedStory tren Backend (POST /api/generated-stories/generate) de lay generatedStoryId hop le
+      final candidateGenId =
+          await appState.ensureGeneratedStoryId(story.id) ?? story.id;
       if (kDebugMode) {
-        debugPrint('[StoryPlayerController] Bat dau phien doc POST /api/reading-logs voi storyId: $candidateGenId');
+        debugPrint('[StoryPlayerController] Bat dau phien doc POST /api/reading-logs voi generatedStoryId: $candidateGenId');
       }
       final startedSession = await ReadingLogService.startReadingSession(
         generatedStoryId: candidateGenId,
@@ -593,25 +583,14 @@ class StoryPlayerController extends ChangeNotifier {
       );
       if (roles.isNotEmpty) {
         storyRoles = roles;
-        // Cập nhật lại slots cho toàn bộ các trang nếu đang dùng fallback auto-slot bị thiếu vai
-        for (final p in pages) {
-          final pKey = _pageSlotKey(p);
-          final pSlots = slotsCacheByPage[pKey];
-          final needsUpdate = pSlots == null ||
-              pSlots.isEmpty ||
-              pSlots.any((s) =>
-                  s.id.startsWith('auto-') &&
-                  (s.storyRoleTemplateId == null || s.storyRoleTemplateId!.isEmpty));
-          if (needsUpdate) {
-            slotsCacheByPage[pKey] = _generateFallbackSlotsForPage(p);
-          }
-        }
+        // Chỉ làm mới hiển thị cho trang hiện tại nếu trang hiện tại đã có slot;
+        // TUYỆT ĐỐI KHÔNG ghi đè slotsCacheByPage của các trang chưa tải xong bằng fallback của Trang 1!
         if (pages.isNotEmpty && currentPageIndex < pages.length) {
           final current = pages[currentPageIndex];
           final currentKey = _pageSlotKey(current);
           final currentSlots = slotsCacheByPage[currentKey];
           if (currentSlots != null && currentSlots.isNotEmpty) {
-            _applyPageSlots(current, currentSlots, restartTimeline: true);
+            _applyPageSlots(current, currentSlots, restartTimeline: false);
           }
         }
         notifyListeners();
@@ -620,8 +599,10 @@ class StoryPlayerController extends ChangeNotifier {
 
     if (!isOriginalTemplate && AppConfig.isValidUuid(story.id)) {
       try {
+        final effectiveGenId =
+            appState.getCachedGeneratedStoryId(story.id) ?? story.id;
         final mappings = await CharacterMappingService.fetchMappingsByStory(
-          story.id,
+          effectiveGenId,
           token: appState.authToken,
         );
         if (mappings.isNotEmpty) {
@@ -683,29 +664,11 @@ class StoryPlayerController extends ChangeNotifier {
               slots: dto.slots,
               animationClips: dto.animationClips,
               subtitles: dto.composition?.subtitles ?? const [],
+              slotExtensions: dto.composition?.slotExtensions ?? const {},
             );
           }).toList();
 
           mappedPages.sort((a, b) => a.pageNumber.compareTo(b.pageNumber));
-
-          // Bổ sung các trang còn lại nếu backend totalPages lớn hơn số trang đã tạo
-          while (story.totalPages > 0 && mappedPages.length < story.totalPages) {
-            final nextNum = mappedPages.length + 1;
-            mappedPages.add(
-              StoryPage(
-                id: '${story.id}-page-$nextNum',
-                pageNumber: nextNum,
-                imageUrl: story.coverUrl.isNotEmpty && story.coverUrl.toLowerCase() != 'string'
-                    ? story.coverUrl
-                    : 'assets/images/Br.png',
-                textContent: 'Trang $nextNum: Bé hãy cùng khám phá tiếp câu chuyện "${story.title}" thật kỳ diệu nhé!',
-                englishSubtitle: 'Page $nextNum: Let us continue exploring "${story.title}" together!',
-                chapterTitle: 'Trang $nextNum: ${story.title}',
-                narratorName: 'Chú Gấu Pô',
-                audioNarrationUrl: AppConfig.fallbackAudioUrlForPage(nextNum),
-              ),
-            );
-          }
           pages = mappedPages;
           if (pages.isNotEmpty && currentPageIndex < pages.length) {
             syncActionForCurrentPage(pages[currentPageIndex], fromInitState: false);
@@ -745,6 +708,8 @@ class StoryPlayerController extends ChangeNotifier {
             audioNarrationUrl: p.audioNarrationUrl ?? AppConfig.fallbackAudioUrlForPage(p.pageNumber),
             slots: p.slots,
             animationClips: p.animationClips,
+            subtitles: p.subtitles,
+            slotExtensions: p.slotExtensions,
           );
         }
       }
@@ -752,6 +717,7 @@ class StoryPlayerController extends ChangeNotifier {
       if (pages.isNotEmpty) {
         currentPageIndex = (story.currentPage - 1).clamp(0, pages.length - 1);
         syncActionForCurrentPage(pages[currentPageIndex], fromInitState: true);
+        _precacheNextPageArt(currentPageIndex, pages);
       }
 
       // Luôn gọi nạp Slots và Vocabularies từ server cho tất cả các trang
@@ -776,14 +742,26 @@ class StoryPlayerController extends ChangeNotifier {
     }
   }
 
+  /// Kiểm tra xem danh sách slot có phải là slot thật từ Backend (không phải slot tạm `auto-` hay `inherit-`) hay không
+  bool _hasRealBackendSlots(List<CharacterSlotTemplate>? slots) {
+    if (slots == null || slots.isEmpty) return false;
+    return slots.any(
+      (s) => !s.id.startsWith('auto-') && !s.id.startsWith('inherit-'),
+    );
+  }
+
   Future<void> preloadAllStorySlots() async {
     final futures = pages.map((page) async {
       final pageId = page.id;
       if (pageId == null || !AppConfig.isValidUuid(pageId)) return;
       final key = _pageSlotKey(page);
-      if (slotsCacheByPage.containsKey(key)) return;
+      // Đã nạp (kể cả 0 slot) hoặc đã nạp slot thật thì bỏ qua, không gọi API trùng lặp
+      if (_fetchedSlotPageKeys.contains(key) || _hasRealBackendSlots(slotsCacheByPage[key])) {
+        return;
+      }
+      _fetchedSlotPageKeys.add(key);
       try {
-        final fetched = await StoryService.fetchPageSlots(
+        final fetched = await StoryService.fetchPageSlotsCached(
           pageId,
           token: appState.authToken,
           pageNumber: page.pageNumber,
@@ -791,17 +769,25 @@ class StoryPlayerController extends ChangeNotifier {
           storyTitle: story.title,
         );
         if (fetched.isNotEmpty) {
-          slotsCacheByPage[key] = fetched;
-        } else if (page.slots.isNotEmpty) {
-          slotsCacheByPage[key] = page.slots;
+          slotsCacheByPage[key] = _mergeFetchedWithPageSlots(
+            fetched,
+            page.slots,
+            slotExtensions: page.slotExtensions,
+          );
+        } else if (_hasRealBackendSlots(page.slots)) {
+          slotsCacheByPage[key] = _mergeFetchedWithPageSlots(
+            page.slots,
+            const [],
+            slotExtensions: page.slotExtensions,
+          );
         } else {
-          slotsCacheByPage[key] = _generateFallbackSlotsForPage(page);
+          slotsCacheByPage[key] = const [];
         }
       } catch (_) {
-        if (page.slots.isNotEmpty) {
+        if (_hasRealBackendSlots(page.slots)) {
           slotsCacheByPage[key] = page.slots;
         } else {
-          slotsCacheByPage[key] = _generateFallbackSlotsForPage(page);
+          slotsCacheByPage[key] = const [];
         }
       }
     });
@@ -820,46 +806,272 @@ class StoryPlayerController extends ChangeNotifier {
     }
   }
 
-  /// Tự động sinh slots hiển thị nhân vật trên sân khấu khi backend chưa tạo slot
-  List<CharacterSlotTemplate> _generateFallbackSlotsForPage(StoryPage page) {
-    if (storyRoles.isNotEmpty) {
-      final generated = <CharacterSlotTemplate>[];
-      final count = storyRoles.length;
-      for (var i = 0; i < count; i++) {
-        final role = storyRoles[i];
-        final double posX;
-        if (count == 1) {
-          posX = 50.0;
-        } else if (count == 2) {
-          posX = i == 0 ? 25.0 : 75.0;
-        } else {
-          posX = 18.0 + (i * 64.0 / (count - 1));
+  /// Khi trang truyện trên backend không có slot nhân vật, trả về danh sách rỗng (không tự sinh slot giả)
+  /// Tìm danh sách Slot mẫu từ trang gần nhất (hoặc Trang 1) đã được CM thiết lập trên Backend,
+  /// giúp các trang chưa có Slot tự động kế thừa vị trí nhân vật xuyên suốt cả cuốn truyện.
+  List<CharacterSlotTemplate> _findReferenceBackendSlots(StoryPage targetPage) {
+    // 1. Ưu tiên tìm ở các trang liền trước (từ trang hiện tại lùi về Trang 1)
+    for (int i = pages.length - 1; i >= 0; i--) {
+      final p = pages[i];
+      if (p.pageNumber < targetPage.pageNumber) {
+        final key = _pageSlotKey(p);
+        final cached = slotsCacheByPage[key];
+        final realSlots = (cached != null && cached.isNotEmpty)
+            ? cached.where((s) => !s.id.startsWith('auto-') && !s.id.startsWith('inherit-')).toList()
+            : p.slots;
+        if (realSlots.isNotEmpty) return realSlots;
+      }
+    }
+    // 2. Nếu các trang trước chưa có, tìm ở bất kỳ trang nào trong truyện đã có Slot từ Backend
+    for (final p in pages) {
+      final key = _pageSlotKey(p);
+      final cached = slotsCacheByPage[key];
+      final realSlots = (cached != null && cached.isNotEmpty)
+          ? cached.where((s) => !s.id.startsWith('auto-') && !s.id.startsWith('inherit-')).toList()
+          : p.slots;
+      if (realSlots.isNotEmpty) return realSlots;
+    }
+    return const [];
+  }
+
+  /// Gộp thông tin `slotExtensions` (layer, rotation, anchor, assetUrl, roleId) và `animationClips`
+  /// từ `compositionJson` sang danh sách `fetched` (từ API `/api/story-pages/{pageId}/slots`).
+  List<CharacterSlotTemplate> _mergeFetchedWithPageSlots(
+    List<CharacterSlotTemplate> fetched,
+    List<CharacterSlotTemplate> pageSlots, {
+    Map<String, StorySlotExtensionMeta> slotExtensions = const {},
+  }) {
+    if (fetched.isEmpty) return fetched;
+    final usedPageSlotIndices = <int>{};
+    final merged = <CharacterSlotTemplate>[];
+
+    for (final rawFSlot in fetched) {
+      var fSlot = rawFSlot;
+      final ext = slotExtensions[fSlot.id.trim().toLowerCase()];
+      if (ext != null) {
+        fSlot = fSlot.copyWith(
+          layer: ext.layer,
+          rotation: ext.rotation,
+          anchor: ext.anchor,
+          storyRoleTemplateId:
+              (fSlot.storyRoleTemplateId != null &&
+                      fSlot.storyRoleTemplateId!.trim().isNotEmpty)
+                  ? fSlot.storyRoleTemplateId
+                  : ext.roleId,
+          assetUrl:
+              (fSlot.assetUrl != null && fSlot.assetUrl!.trim().isNotEmpty)
+                  ? fSlot.assetUrl
+                  : ext.assetUrl,
+        );
+      }
+
+      if (pageSlots.isEmpty) {
+        merged.add(fSlot);
+        continue;
+      }
+
+      CharacterSlotTemplate? matchedCompSlot;
+      final fRole = fSlot.storyRoleTemplateId?.trim().toLowerCase() ?? '';
+
+      // 1. Ưu tiên khớp theo storyRoleTemplateId
+      if (fRole.isNotEmpty) {
+        for (var i = 0; i < pageSlots.length; i++) {
+          if (usedPageSlotIndices.contains(i)) continue;
+          final pRole = pageSlots[i].storyRoleTemplateId?.trim().toLowerCase() ?? '';
+          if (pRole == fRole) {
+            matchedCompSlot = pageSlots[i];
+            usedPageSlotIndices.add(i);
+            break;
+          }
         }
-        generated.add(
+      }
+
+      // 2. Nếu chưa khớp, tìm theo khoảng cách (posX, posY) gần nhất (< 12% sân khấu)
+      if (matchedCompSlot == null) {
+        double bestDist = double.infinity;
+        int? bestIdx;
+        for (var i = 0; i < pageSlots.length; i++) {
+          if (usedPageSlotIndices.contains(i)) continue;
+          final dx = fSlot.posX - pageSlots[i].posX;
+          final dy = fSlot.posY - pageSlots[i].posY;
+          final dist = math.sqrt(dx * dx + dy * dy);
+          if (dist < bestDist && dist <= 12.0) {
+            bestDist = dist;
+            bestIdx = i;
+          }
+        }
+        if (bestIdx != null) {
+          matchedCompSlot = pageSlots[bestIdx];
+          usedPageSlotIndices.add(bestIdx);
+        }
+      }
+
+      if (matchedCompSlot != null &&
+          fSlot.animationClips.isEmpty &&
+          matchedCompSlot.animationClips.isNotEmpty) {
+        merged.add(
+          fSlot.copyWith(
+            animationClips: matchedCompSlot.animationClips
+                .map((c) => c.copyWith(targetId: fSlot.id))
+                .toList(),
+          ),
+        );
+      } else {
+        merged.add(fSlot);
+      }
+    }
+
+    return merged;
+  }
+
+  /// Lấy danh sách các nhân vật duy nhất (theo character.id) mà bé đã chủ động gán cho truyện này
+  List<MapEntry<String, KidCharacter>> _getActiveAssignedRoleCharacters() {
+    if (isOriginalTemplate) return const [];
+    final assignedByRole = <String, KidCharacter>{};
+    final seenCharIds = <String>{};
+
+    // 1. Kiểm tra theo danh sách storyRoles của truyện (gom theo nhân vật duy nhất)
+    for (final role in storyRoles) {
+      final char = appState.getMappedCharacterForRole(story.id, role.id);
+      if (char != null &&
+          char.isParentApproved &&
+          seenCharIds.add(char.id)) {
+        assignedByRole[role.id] = char;
+      }
+    }
+
+    // 2. Kiểm tra từ storyMappings (Backend)
+    for (final m in storyMappings) {
+      if (!m.isApproved) continue;
+      for (final c in appState.characters) {
+        if (c.id == m.characterId &&
+            c.isParentApproved &&
+            seenCharIds.add(c.id)) {
+          assignedByRole[m.storyRoleTemplateId] = c;
+          break;
+        }
+      }
+    }
+
+    // 3. Kiểm tra nếu bé gán 1 nhân vật ở cấp toàn bộ truyện (storyId:*)
+    final globalChar = appState.getGlobalMappedCharacterForStory(story.id);
+    if (globalChar != null && seenCharIds.add(globalChar.id)) {
+      final primaryRoleId = storyRoles.isNotEmpty
+          ? storyRoles.first.id
+          : AppState.kGlobalStoryRoleKey;
+      assignedByRole[primaryRoleId] = globalChar;
+    }
+
+    return assignedByRole.entries.toList();
+  }
+
+  /// Giải quyết danh sách Slot hiệu lực cho một trang truyện:
+  /// - Giữ nguyên 100% Slot gốc nếu trang đó đã được Content Manager thiết lập trên Backend (không tự ý chèn thêm slot thừa làm lệch vị trí hoặc thứ tự nhân vật).
+  /// - Nếu trang đó trên Backend chưa có Slot (slots rỗng), tự động kế thừa Slot từ trang trước/Trang 1.
+  /// - Nếu toàn bộ cuốn truyện chưa có bất kỳ Slot nào từ Backend, tự động tạo Slot cho các nhân vật bé đã gán.
+  List<CharacterSlotTemplate> _resolveEffectiveSlotsForPage(
+    StoryPage page,
+    List<CharacterSlotTemplate> rawSlots,
+  ) {
+    final pageId = page.id ?? 'page-${page.pageNumber}';
+    final result = <CharacterSlotTemplate>[
+      for (final s in rawSlots)
+        if (!s.id.startsWith('auto-') && !s.id.startsWith('inherit-')) s,
+    ];
+
+    // Bước 1: Nếu trang này đã có Slot gốc từ Content Manager trên Backend, giữ nguyên 100% vị trí và danh sách Slot đó
+    if (result.isNotEmpty) {
+      return result;
+    }
+
+    // Bước 2: Nếu trang này không có Slot gốc từ Backend, kế thừa các Slot từ trang gần nhất có Slot
+    final refSlots = _findReferenceBackendSlots(page);
+    for (var i = 0; i < refSlots.length; i++) {
+      final ref = refSlots[i];
+      result.add(
+        ref.copyWith(
+          id: 'inherit-p${page.pageNumber}-${i + 1}-${ref.id}',
+          storyPageId: pageId,
+        ),
+      );
+    }
+
+    if (result.isNotEmpty) {
+      return result;
+    }
+
+    // Bước 3: Trường hợp toàn bộ cuốn truyện trên Backend chưa có bất kỳ Slot nào ở bất kỳ trang nào:
+    // Tự động tạo Slot sân khấu chuẩn cho các nhân vật bé đã gán
+    if (!isOriginalTemplate) {
+      final assignedEntries = _getActiveAssignedRoleCharacters();
+      for (var i = 0; i < assignedEntries.length; i++) {
+        final entry = assignedEntries[i];
+        final double defaultX = assignedEntries.length == 1
+            ? 48.0
+            : (34.0 + (i * 30.0)).clamp(20.0, 80.0);
+        result.add(
           CharacterSlotTemplate(
-            id: 'auto-slot-${page.pageNumber}-$i',
-            storyPageId: page.id ?? '',
-            storyRoleTemplateId: role.id,
-            assetUrl: role.defaultAssetUrl,
-            posX: posX,
-            posY: 60.0,
-            scale: 1.05,
-            flipHorizontal: (count == 2 && i == 1) ? true : false,
+            id: 'auto-p${page.pageNumber}-role-${i + 1}',
+            storyPageId: pageId,
+            storyRoleTemplateId: entry.key == AppState.kGlobalStoryRoleKey
+                ? (storyRoles.isNotEmpty ? storyRoles.first.id : null)
+                : entry.key,
+            posX: defaultX,
+            posY: 70.0,
+            scale: 1.0,
+            layer: i + 1,
+            anchor: 'center',
+            assetUrl: entry.value.avatarAsset,
           ),
         );
       }
-      return generated;
     }
 
-    return [
-      CharacterSlotTemplate(
-        id: 'auto-hero-slot-${page.pageNumber}',
-        storyPageId: page.id ?? '',
-        posX: 60.0,
-        posY: 60.0,
-        scale: 1.05,
-      ),
-    ];
+    return result;
+  }
+
+  List<CharacterSlotTemplate> _generateFallbackSlotsForPage(StoryPage page) {
+    return _resolveEffectiveSlotsForPage(page, const []);
+  }
+
+  /// Làm mới đồng bộ Slot nhân vật trên toàn bộ các trang của truyện ngay khi bé thay đổi nhân vật
+  void refreshAllPagesAfterRoleChange() {
+    final keysToRemove = <String>[];
+    for (final p in pages) {
+      final key = _pageSlotKey(p);
+      final existing = slotsCacheByPage[key];
+      if (existing != null) {
+        final rawOnly = existing
+            .where((s) => !s.id.startsWith('auto-') && !s.id.startsWith('inherit-'))
+            .toList();
+        if (rawOnly.isNotEmpty) {
+          slotsCacheByPage[key] = rawOnly;
+        } else {
+          keysToRemove.add(key);
+        }
+      }
+    }
+    for (final k in keysToRemove) {
+      slotsCacheByPage.remove(k);
+      _fetchedSlotPageKeys.remove(k);
+    }
+    if (pages.isNotEmpty && currentPageIndex < pages.length) {
+      final current = pages[currentPageIndex];
+      final key = _pageSlotKey(current);
+      final cached = slotsCacheByPage[key];
+      if (_hasRealBackendSlots(cached)) {
+        _applyPageSlots(
+          current,
+          cached!,
+          restartTimeline: false,
+        );
+      } else {
+        _loadSlotsForPage(current, silentInitial: true);
+      }
+    }
+    preloadAllStorySlots();
+    _precacheAllStoryAssets();
+    notifyListeners();
   }
 
   String _pageSlotKey(StoryPage page) => page.id ?? 'page-${page.pageNumber}';
@@ -870,6 +1082,7 @@ class StoryPlayerController extends ChangeNotifier {
     bool fromInitState = false,
   }) {
     if (page == null) return;
+    _animatedOnceForPageKey = null;
     previousPageSlots = previousSlots != null
         ? List<CharacterSlotTemplate>.from(previousSlots)
         : const [];
@@ -908,30 +1121,42 @@ class StoryPlayerController extends ChangeNotifier {
     bool silentInitial = false,
   }) async {
     final key = _pageSlotKey(page);
-    final cached = slotsCacheByPage[key];
-    if (cached != null && cached.isNotEmpty) {
+
+    // 1. Nếu trang đã từng được nạp slots (kể cả 0 slot), dùng ngay từ cache, KHÔNG gọi lại API
+    if (_fetchedSlotPageKeys.contains(key) && slotsCacheByPage.containsKey(key)) {
+      final cached = slotsCacheByPage[key] ?? const [];
       _applyPageSlots(page, cached, restartTimeline: true);
       return;
     }
 
-    if (page.slots.isNotEmpty) {
-      _applyPageSlots(page, page.slots, restartTimeline: true);
-    } else {
-      // Trong lúc đợi nạp slots chuẩn của trang này, không gán slot fallback sai vai để tránh chớp đổi nhân vật
-      _applyPageSlots(page, const [], restartTimeline: false);
+    // 2. Nếu định nghĩa trang đã có sẵn slots thật từ Backend
+    if (_hasRealBackendSlots(page.slots)) {
+      final enriched = _mergeFetchedWithPageSlots(
+        page.slots,
+        const [],
+        slotExtensions: page.slotExtensions,
+      );
+      slotsCacheByPage[key] = enriched;
+      _fetchedSlotPageKeys.add(key);
+      _applyPageSlots(page, enriched, restartTimeline: true);
+      return;
     }
 
     if (page.id == null || !AppConfig.isValidUuid(page.id)) {
       if (page.slots.isEmpty) {
         final fallback = _generateFallbackSlotsForPage(page);
-        slotsCacheByPage[key] = fallback;
         _applyPageSlots(page, fallback, restartTimeline: true);
       }
       return;
     }
 
+    // Đánh dấu đã nạp để không bị gọi trùng lặp khi lật trang nhanh
+    _fetchedSlotPageKeys.add(key);
+    _applyPageSlots(page, const [], restartTimeline: false);
+
+    List<CharacterSlotTemplate> resolvedForPage = const [];
     try {
-      final fetched = await StoryService.fetchPageSlots(
+      final fetched = await StoryService.fetchPageSlotsCached(
         page.id!,
         token: appState.authToken,
         pageNumber: page.pageNumber,
@@ -939,24 +1164,38 @@ class StoryPlayerController extends ChangeNotifier {
         storyTitle: story.title,
       );
       if (fetched.isNotEmpty) {
-        slotsCacheByPage[key] = fetched;
+        resolvedForPage = _mergeFetchedWithPageSlots(
+          fetched,
+          page.slots,
+          slotExtensions: page.slotExtensions,
+        );
+        slotsCacheByPage[key] = resolvedForPage;
+      } else if (_hasRealBackendSlots(page.slots)) {
+        resolvedForPage = _mergeFetchedWithPageSlots(
+          page.slots,
+          const [],
+          slotExtensions: page.slotExtensions,
+        );
+        slotsCacheByPage[key] = resolvedForPage;
       } else {
-        slotsCacheByPage[key] = page.slots.isNotEmpty
-            ? page.slots
-            : _generateFallbackSlotsForPage(page);
+        resolvedForPage = _generateFallbackSlotsForPage(page);
+        slotsCacheByPage[key] = resolvedForPage;
       }
     } catch (_) {
-      slotsCacheByPage[key] = page.slots.isNotEmpty
-          ? page.slots
-          : _generateFallbackSlotsForPage(page);
+      if (_hasRealBackendSlots(page.slots)) {
+        resolvedForPage = page.slots;
+        slotsCacheByPage[key] = resolvedForPage;
+      } else {
+        resolvedForPage = _generateFallbackSlotsForPage(page);
+        slotsCacheByPage[key] = resolvedForPage;
+      }
     }
 
     final currentPage = (pages.isNotEmpty && currentPageIndex < pages.length)
         ? pages[currentPageIndex]
         : null;
     if (currentPage != null && _pageSlotKey(currentPage) == key) {
-      final finalSlots = slotsCacheByPage[key] ?? const [];
-      _applyPageSlots(currentPage, finalSlots, restartTimeline: true);
+      _applyPageSlots(currentPage, resolvedForPage, restartTimeline: true);
     }
   }
 
@@ -965,8 +1204,8 @@ class StoryPlayerController extends ChangeNotifier {
     List<CharacterSlotTemplate> rawSlots, {
     bool restartTimeline = true,
   }) {
-    // Giu nguyen danh sach slot do Content Manager thiet lap
-    final slots = List<CharacterSlotTemplate>.from(rawSlots);
+    // Giai quyet danh sach slot hieu luc (ke thua slot xuyen suot toan truyen neu trang sau chua co slot)
+    final slots = _resolveEffectiveSlotsForPage(page, rawSlots);
     final explicitClips = <StoryAnimationClip>[
       ...page.animationClips,
       for (final s in slots) ...s.animationClips,
@@ -983,8 +1222,8 @@ class StoryPlayerController extends ChangeNotifier {
     final durationMs = StoryAnimationEngine.animationDuration(
       clips,
       slots: slots,
-      minDurationMs: 3600.0,
-      loopHoldMs: explicitClips.isNotEmpty ? 1100.0 : 0.0,
+      minDurationMs: 1200.0,
+      loopHoldMs: 0.0,
     );
 
     final subDuration = page.subtitles.isNotEmpty
@@ -998,20 +1237,48 @@ class StoryPlayerController extends ChangeNotifier {
     animationDurationMs = effectiveDuration;
     userDraggedSlotIds.clear();
 
+    final pageKey = _pageSlotKey(page);
     if (slots.isNotEmpty && clips.isNotEmpty) {
-      if (restartTimeline || !playhead.isAnimating) {
+      if (_animatedOnceForPageKey != pageKey) {
+        _animatedOnceForPageKey = pageKey;
         startTimelineLoop();
       } else {
         playhead.duration = Duration(
-          milliseconds: effectiveDuration.round().clamp(600, 30000),
+          milliseconds: effectiveDuration.round().clamp(600, 60000),
         );
       }
     } else {
-      if (_playheadController != null && _playheadController!.isAnimating) {
+      if (_playheadController != null) {
         _playheadController!.stop();
       }
     }
     notifyListeners();
+  }
+
+  /// Với mỗi nhân vật của bé, xác định nhóm vai (baseRoleName) của mapping mới nhất trên server
+  Map<String, String> _latestServerBaseRoleByCharacter() {
+    final result = <String, String>{};
+    final latestTime = <String, DateTime>{};
+    for (var i = 0; i < storyMappings.length; i++) {
+      final m = storyMappings[i];
+      if (!m.isApproved) continue;
+      StoryRoleTemplate? role;
+      for (final r in storyRoles) {
+        if (r.id.toLowerCase() == m.storyRoleTemplateId.toLowerCase().trim()) {
+          role = r;
+          break;
+        }
+      }
+      if (role == null) continue;
+      final t = DateTime.tryParse(m.createdAt ?? '') ??
+          DateTime.fromMillisecondsSinceEpoch(i);
+      final prev = latestTime[m.characterId];
+      if (prev == null || !t.isBefore(prev)) {
+        latestTime[m.characterId] = t;
+        result[m.characterId] = role.baseRoleName.toLowerCase().trim();
+      }
+    }
+    return result;
   }
 
   KidCharacter? resolveMappedKidCharacter({
@@ -1022,34 +1289,124 @@ class StoryPlayerController extends ChangeNotifier {
     // 0. Khi dang xem mau truyen goc (Original Mode), luon tra ve null de hien thi 100% anh va vai goc tu CM
     if (isOriginalTemplate) return null;
 
+    final cleanRoleId = roleId?.trim() ?? '';
+    final effectiveRoleId = cleanRoleId.isNotEmpty
+        ? cleanRoleId
+        : (matchedRole?.id.trim() ?? '');
+
     // 1. Kiem tra mapping theo roleId truc tiep tu appState cho dung truyen nay
-    if (roleId != null && roleId.isNotEmpty) {
-      final fromState = appState.getMappedCharacterForRole(story.id, roleId);
+    if (cleanRoleId.isNotEmpty) {
+      final fromState = appState.getMappedCharacterForRole(story.id, cleanRoleId);
       if (fromState != null && fromState.isParentApproved) return fromState;
     }
 
     // 2. Kiem tra mapping theo matchedRole.id tu appState cho dung truyen nay
-    if (matchedRole != null && matchedRole.id.isNotEmpty && matchedRole.id != roleId) {
-      final fromMatched = appState.getMappedCharacterForRole(story.id, matchedRole.id);
-      if (fromMatched != null && fromMatched.isParentApproved) return fromMatched;
+    if (matchedRole != null &&
+        matchedRole.id.isNotEmpty &&
+        matchedRole.id != cleanRoleId) {
+      final fromMatched = appState.getMappedCharacterForRole(
+        story.id,
+        matchedRole.id,
+      );
+      if (fromMatched != null && fromMatched.isParentApproved) {
+        return fromMatched;
+      }
     }
 
-    // 3. Kiem tra storyMappings tu API may chu neu co cho dung vai nay
-    final effectiveRoleId = (roleId != null && roleId.isNotEmpty) ? roleId : matchedRole?.id;
-    if (effectiveRoleId != null && effectiveRoleId.isNotEmpty) {
-      for (final m in storyMappings) {
-        if (m.isApproved &&
-            m.storyRoleTemplateId.toLowerCase() == effectiveRoleId.toLowerCase()) {
-          for (final c in appState.characters) {
-            if (c.id == m.characterId && c.isParentApproved) return c;
+    // 2.5. Kiểm tra theo nhóm vai diễn cùng tên gốc (ví dụ: Thỏ 1, Thỏ 2, Thỏ 3 -> đều thuộc nhóm "Thỏ")
+    if (matchedRole != null && matchedRole.baseRoleName.isNotEmpty) {
+      final fromBaseKey = appState.getMappedCharacterForBaseRoleName(
+        story.id,
+        matchedRole.baseRoleName,
+      );
+      if (fromBaseKey != null && fromBaseKey.isParentApproved) {
+        return fromBaseKey;
+      }
+
+      final targetBase = matchedRole.baseRoleName.toLowerCase().trim();
+      for (final r in storyRoles) {
+        if (r.baseRoleName.toLowerCase().trim() == targetBase) {
+          final fromGroup = appState.getMappedCharacterForRole(story.id, r.id);
+          if (fromGroup != null && fromGroup.isParentApproved) {
+            return fromGroup;
           }
         }
       }
     }
 
-    // 4. Neu vai nay chua duoc be chu dong gan rieng cho truyen nay,
-    // TUYET DOI KHONG tu dong gan hoac lay trung nhan vat tu vai khac.
-    // Tra ve null de he thong tu dong hien thi 100% hinh anh goc tu Content Manager (CM).
+    // 3. Kiểm tra từ storyMappings (Backend) CHỈ KHI trong phiên hiện tại bé chưa chủ động phân vai mới trong AppState
+    // (Nếu bé đã chọn phân vai trong AppState, các vai bé không chọn tức là bé muốn để mặc định CM, không lấy lịch sử cũ trên server đè vào)
+    if (effectiveRoleId.isNotEmpty) {
+      final hasLocalSessionAssignments =
+          appState.hasAnyLocalRoleMappingForStory(story.id);
+      final isCleared = appState.isRoleExplicitlyCleared(
+        story.id,
+        effectiveRoleId,
+        roleName: matchedRole?.baseRoleName,
+      );
+      if (!hasLocalSessionAssignments && !isCleared) {
+        final targetBase = matchedRole?.baseRoleName.toLowerCase().trim() ?? '';
+        final candidateRoleIds = <String>{
+          effectiveRoleId.toLowerCase(),
+          if (targetBase.isNotEmpty)
+            for (final r in storyRoles)
+              if (r.baseRoleName.toLowerCase().trim() == targetBase)
+                r.id.toLowerCase(),
+        };
+
+        final latestBaseByChar = _latestServerBaseRoleByCharacter();
+        for (final m in storyMappings) {
+          if (!m.isApproved) continue;
+          if (!candidateRoleIds.contains(
+            m.storyRoleTemplateId.toLowerCase().trim(),
+          )) {
+            continue;
+          }
+          // Server không xóa mapping cũ khi bé đổi vai (ví dụ trước gán Thỏ, sau gán Rùa),
+          // nên chỉ chấp nhận mapping thuộc nhóm vai MỚI NHẤT mà nhân vật này được gán.
+          final latestBase = latestBaseByChar[m.characterId];
+          if (latestBase != null &&
+              targetBase.isNotEmpty &&
+              latestBase != targetBase) {
+            continue;
+          }
+          // Nếu nhân vật này đã được bé gán sang một vai khác ở phiên hiện tại, bỏ qua mapping cũ trên server
+          if (appState.isCharacterAssignedToAnotherRoleInStory(
+            storyId: story.id,
+            characterId: m.characterId,
+            currentRoleId: effectiveRoleId,
+            currentBaseRoleName: matchedRole?.baseRoleName,
+          )) {
+            continue;
+          }
+          for (final c in appState.characters) {
+            if (c.id == m.characterId && c.isParentApproved) return c;
+          }
+        }
+      }
+
+      // QUY TẮC QUAN TRỌNG:
+      // Nếu slot trên trang này đã gắn với một roleId cụ thể (ví dụ slot của Rùa hoặc slot của Thỏ),
+      // và bé KHÔNG gán nhân vật cho vai này (chỉ gán cho vai kia), thì PHẢI trả về null
+      // để vai này giữ nguyên hình ảnh gốc của Content Manager tại đúng vị trí đó!
+      // Tuyệt đối không lấy nhân vật đã gán của vai kia đắp sang slotIndex == 0.
+      return null;
+    }
+
+    // 4. Chỉ khi slot trên trang này hoàn toàn KHÔNG có roleId cụ thể từ Backend:
+    if (slotIndex == 0) {
+      final globalChar = appState.getGlobalMappedCharacterForStory(story.id);
+      if (globalChar != null && globalChar.isParentApproved) {
+        return globalChar;
+      }
+      if (storyRoles.length <= 1) {
+        final primaryChar = appState.getPrimaryMappedCharacterForStory(story.id);
+        if (primaryChar != null && primaryChar.isParentApproved) {
+          return primaryChar;
+        }
+      }
+    }
+
     return null;
   }
 
@@ -1057,6 +1414,7 @@ class StoryPlayerController extends ChangeNotifier {
     if (activePageSlots.isEmpty) return const [];
     final pageNum = currentPage?.pageNumber ?? (currentPageIndex + 1);
     final items = <StoryStageSlotItem>[];
+    final usedCharacterIdsOnPage = <String>{};
 
     for (var slotIndex = 0; slotIndex < activePageSlots.length; slotIndex++) {
       final rawSlot = activePageSlots[slotIndex];
@@ -1078,27 +1436,55 @@ class StoryPlayerController extends ChangeNotifier {
               effectiveSlot,
               activeAnimationClips,
               playheadMs,
+              slotIndex: slotIndex,
+              totalSlots: activePageSlots.length,
+              allPageSlots: activePageSlots,
             );
 
       StoryRoleTemplate? matchedRole;
-      if (rawSlot.storyRoleTemplateId != null &&
-          rawSlot.storyRoleTemplateId!.isNotEmpty) {
+      final slotExt = currentPage?.slotExtensions[rawSlot.id.trim().toLowerCase()];
+      final effectiveSlotRoleId =
+          (rawSlot.storyRoleTemplateId != null &&
+                  rawSlot.storyRoleTemplateId!.trim().isNotEmpty)
+              ? rawSlot.storyRoleTemplateId!.trim()
+              : (slotExt?.roleId ?? '');
+
+      if (effectiveSlotRoleId.isNotEmpty) {
         for (final r in storyRoles) {
-          if (r.id.toLowerCase() == rawSlot.storyRoleTemplateId!.toLowerCase()) {
+          if (r.id.toLowerCase() == effectiveSlotRoleId.toLowerCase()) {
             matchedRole = r;
             break;
           }
         }
+        // Nếu danh sách storyRoles từ API /roles chưa kịp tải xong, dựng ngay thông tin vai chuẩn từ compositionJson.slotExtensions & assets
+        if (matchedRole == null && slotExt != null) {
+          matchedRole = StoryRoleTemplate(
+            id: effectiveSlotRoleId,
+            storyTemplateId: story.id,
+            roleName: slotExt.roleName ?? 'Nhân vật',
+            defaultAssetUrl: slotExt.assetUrl,
+          );
+        }
+      } else if (storyRoles.length == 1) {
+        matchedRole = storyRoles.first;
       }
-      matchedRole ??= (slotIndex < storyRoles.length)
-          ? storyRoles[slotIndex]
-          : (storyRoles.isNotEmpty ? storyRoles.first : null);
 
-      final activeKidChar = resolveMappedKidCharacter(
-        roleId: rawSlot.storyRoleTemplateId,
+      KidCharacter? activeKidChar = resolveMappedKidCharacter(
+        roleId: effectiveSlotRoleId.isNotEmpty
+            ? effectiveSlotRoleId
+            : rawSlot.storyRoleTemplateId,
         matchedRole: matchedRole,
         slotIndex: slotIndex,
       );
+
+      // Dam bao 1 nhan vat cua be khong bi ve trung 2 lan tren cung 1 trang
+      if (activeKidChar != null) {
+        if (usedCharacterIdsOnPage.contains(activeKidChar.id)) {
+          activeKidChar = null;
+        } else {
+          usedCharacterIdsOnPage.add(activeKidChar.id);
+        }
+      }
       final displayName = activeKidChar?.name ?? matchedRole?.roleName ?? 'Nhân vật';
       final fallbackAsset = _localFallbackAssetForRole(
         matchedRole?.roleName ?? displayName,
@@ -1366,6 +1752,16 @@ class StoryPlayerController extends ChangeNotifier {
         .inSeconds
         .clamp(0, 600);
 
+    // Đảm bảo có phiên đọc hợp lệ trước khi gửi đáp án lên backend
+    if (activeReadingLogId == null || !AppConfig.isValidUuid(activeReadingLogId)) {
+      if (_startSessionFuture != null) {
+        await _startSessionFuture;
+      }
+      if (activeReadingLogId == null || !AppConfig.isValidUuid(activeReadingLogId)) {
+        await startReadingSession();
+      }
+    }
+
     SubmitQuizAnswerResult? serverResult;
     final logIdToSend = (activeReadingLogId != null && AppConfig.isValidUuid(activeReadingLogId))
         ? activeReadingLogId!
@@ -1408,6 +1804,31 @@ class StoryPlayerController extends ChangeNotifier {
           : (serverResult.isCorrect
               ? currentQuiz.celebrationMessage
               : 'Bé thử xem lại đáp án đúng màu xanh nhé!');
+
+      // Đồng bộ ReadingLogQuizSummary từ GET /api/child-quiz-answers/reading-logs/{readingLogId}
+      if (AppConfig.isValidUuid(logIdToSend) &&
+          logIdToSend != '00000000-0000-0000-0000-000000000000') {
+        QuizService.fetchReadingLogSummary(
+          logIdToSend,
+          token: appState.authToken,
+        ).then((summary) {
+          if (summary != null) {
+            activeQuizSummary = summary;
+            notifyListeners();
+          }
+        });
+      }
+
+      // Nếu hoàn thành toàn bộ quiz của truyện
+      if (serverResult.isQuizCompleted) {
+        appState.markStoryCompleted(story.id);
+        appState.syncCompletedStoriesFromBackend();
+        final childId = appState.effectiveChildProfileId;
+        if (AppConfig.isValidUuid(childId)) {
+          QuizService.fetchChildQuizHistory(childId!, token: appState.authToken);
+        }
+      }
+
       notifyListeners();
       return;
     }

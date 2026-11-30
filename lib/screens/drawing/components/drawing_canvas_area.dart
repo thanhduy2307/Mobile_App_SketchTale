@@ -5,10 +5,12 @@ import '../../../theme/app_theme.dart';
 import '../utils/sketch_dragon_painter.dart';
 import 'drawing_toolbar.dart';
 
-/// 🎨 Khu vực khung vẽ cảm ứng (Canvas Area) với RepaintBoundary & CustomPaint
+/// Khu vực khung vẽ cảm ứng (Canvas Area) với RepaintBoundary & CustomPaint.
+/// Sử dụng Listener bắt trực tiếp sự kiện con trỏ (onPointerDown / onPointerMove)
+/// để vẽ mượt mà mọi nét dọc, nét ngang, nét chéo mà không bị xung đột cuộn màn hình.
 class DrawingCanvasArea extends StatelessWidget {
   final GlobalKey canvasKey;
-  final double canvasHeight;
+  final double? canvasHeight;
   final DrawingTool currentTool;
   final List<List<DrawingPoint>> strokeLines;
   final ui.Image? fillImage;
@@ -19,7 +21,7 @@ class DrawingCanvasArea extends StatelessWidget {
   const DrawingCanvasArea({
     super.key,
     required this.canvasKey,
-    required this.canvasHeight,
+    this.canvasHeight,
     required this.currentTool,
     required this.strokeLines,
     required this.fillImage,
@@ -30,11 +32,11 @@ class DrawingCanvasArea extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Color borderColor = AppColors.outlineVariant.withValues(alpha: 0.4);
+    Color borderColor = AppColors.outlineVariant.withValues(alpha: 0.45);
     if (currentTool == DrawingTool.bucket) {
-      borderColor = AppColors.secondary.withValues(alpha: 0.6);
+      borderColor = AppColors.secondary.withValues(alpha: 0.65);
     } else if (currentTool == DrawingTool.eraser) {
-      borderColor = const Color(0xFFF43F5E).withValues(alpha: 0.6);
+      borderColor = const Color(0xFFF43F5E).withValues(alpha: 0.65);
     }
 
     return ClipRRect(
@@ -59,26 +61,27 @@ class DrawingCanvasArea extends StatelessWidget {
         ),
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final canvasSize = Size(constraints.maxWidth, constraints.maxHeight);
+            final canvasSize = Size(
+              constraints.maxWidth,
+              constraints.maxHeight,
+            );
 
             return Stack(
+              fit: StackFit.expand,
               children: [
                 ClipRect(
-                  child: GestureDetector(
+                  child: Listener(
                     behavior: HitTestBehavior.opaque,
-                    onTapDown: (details) {
+                    onPointerDown: (event) {
                       if (currentTool == DrawingTool.bucket) {
-                        onBucketTap(details.localPosition, canvasSize);
+                        onBucketTap(event.localPosition, canvasSize);
+                      } else {
+                        onPanStart(event.localPosition, canvasSize);
                       }
                     },
-                    onPanStart: (details) {
+                    onPointerMove: (event) {
                       if (currentTool != DrawingTool.bucket) {
-                        onPanStart(details.localPosition, canvasSize);
-                      }
-                    },
-                    onPanUpdate: (details) {
-                      if (currentTool != DrawingTool.bucket) {
-                        onPanUpdate(details.localPosition, canvasSize);
+                        onPanUpdate(event.localPosition, canvasSize);
                       }
                     },
                     child: RepaintBoundary(
@@ -94,7 +97,7 @@ class DrawingCanvasArea extends StatelessWidget {
                   ),
                 ),
 
-                // Tool state floating badge at bottom-left
+                // Huy hiệu trạng thái công cụ ở góc dưới bên trái
                 Positioned(
                   bottom: 8,
                   left: 8,
@@ -163,4 +166,3 @@ class DrawingCanvasArea extends StatelessWidget {
     );
   }
 }
-

@@ -26,12 +26,12 @@ class LoginFormCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isMobile = Responsive.isMobile(context);
-    final cardPadding = const EdgeInsets.symmetric(horizontal: 4, vertical: 2);
+    final cardPadding = const EdgeInsets.symmetric(horizontal: 6, vertical: 2);
     final buttonHeight = Responsive.value<double>(
       context,
-      mobile: 52.0,
-      tablet: 66.0,
-      desktop: 68.0,
+      mobile: 46.0,
+      tablet: 48.0,
+      desktop: 50.0,
     );
 
     return Container(
@@ -45,74 +45,74 @@ class LoginFormCard extends StatelessWidget {
           Text(
             'Tên tài khoản của bé',
             style: TextStyle(
-              fontSize: isMobile ? 14.0 : 16.5,
+              fontSize: isMobile ? 13.0 : 14.5,
               fontWeight: FontWeight.w900,
               color: const Color(0xFF1E293B),
               letterSpacing: 0.1,
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           TextField(
             controller: nameController,
             style: TextStyle(
-              fontSize: isMobile ? 15.0 : 17.5,
+              fontSize: isMobile ? 14.0 : 15.0,
               fontWeight: FontWeight.w600,
               color: AppColors.onSurface,
             ),
             decoration: InputDecoration(
               hintText: 'Nhập tên tài khoản',
               hintStyle: TextStyle(
-                fontSize: isMobile ? 14.0 : 16.0,
+                fontSize: isMobile ? 13.0 : 14.0,
                 color: AppColors.onSurfaceVariant,
               ),
               filled: true,
               fillColor: Colors.white,
               contentPadding: EdgeInsets.symmetric(
-                horizontal: 20,
-                vertical: isMobile ? 13 : 18,
+                horizontal: 16,
+                vertical: isMobile ? 11 : 13,
               ),
               enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: BorderRadius.circular(16),
                 borderSide: const BorderSide(
                   color: Color(0xFFE2D6C0),
-                  width: 1.8,
+                  width: 1.6,
                 ),
               ),
               focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: BorderRadius.circular(16),
                 borderSide: const BorderSide(
                   color: AppColors.primary,
-                  width: 2.2,
+                  width: 2.0,
                 ),
               ),
             ),
           ),
 
-          SizedBox(height: isMobile ? 16 : 24),
+          SizedBox(height: isMobile ? 12 : 14),
 
           // Password input
           Text(
             'Mật khẩu của bé',
             style: TextStyle(
-              fontSize: isMobile ? 14.0 : 16.5,
+              fontSize: isMobile ? 13.0 : 14.5,
               fontWeight: FontWeight.w900,
               color: const Color(0xFF1E293B),
               letterSpacing: 0.1,
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           TextField(
             controller: passwordController,
             obscureText: obscurePassword,
             style: TextStyle(
-              fontSize: isMobile ? 15.0 : 17.5,
+              fontSize: isMobile ? 14.0 : 15.0,
               fontWeight: FontWeight.w600,
               color: AppColors.onSurface,
             ),
             decoration: InputDecoration(
               hintText: 'Nhập mật khẩu...',
               hintStyle: TextStyle(
-                fontSize: isMobile ? 14.0 : 16.0,
+                fontSize: isMobile ? 13.0 : 14.0,
                 color: AppColors.onSurfaceVariant,
               ),
               suffixIcon: IconButton(
@@ -121,49 +121,49 @@ class LoginFormCard extends StatelessWidget {
                       ? Icons.visibility_off_rounded
                       : Icons.visibility_rounded,
                   color: const Color(0xFF48BCFC),
-                  size: isMobile ? 22 : 26,
+                  size: isMobile ? 20 : 22,
                 ),
                 onPressed: onToggleObscure,
               ),
               filled: true,
               fillColor: Colors.white,
               contentPadding: EdgeInsets.symmetric(
-                horizontal: 20,
-                vertical: isMobile ? 13 : 18,
+                horizontal: 16,
+                vertical: isMobile ? 11 : 13,
               ),
               enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: BorderRadius.circular(16),
                 borderSide: const BorderSide(
                   color: Color(0xFFE2D6C0),
-                  width: 1.8,
+                  width: 1.6,
                 ),
               ),
               focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: BorderRadius.circular(16),
                 borderSide: const BorderSide(
                   color: AppColors.primary,
-                  width: 2.2,
+                  width: 2.0,
                 ),
               ),
             ),
           ),
 
-          SizedBox(height: isMobile ? 22 : 34),
+          SizedBox(height: isMobile ? 16 : 20),
 
           // Big 3D Squishy Enter Game Button
           Squishy3DButton.primary(
             onPressed: isLoading ? () {} : onSubmit,
             height: buttonHeight,
-            depth: 6.0,
+            depth: 4.5,
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Text(
                   'VÀO THẾ GIỚI KỲ DIỆU',
                   style: TextStyle(
-                    fontSize: isMobile ? 15.5 : 18.5,
+                    fontSize: isMobile ? 14.5 : 16.0,
                     fontWeight: FontWeight.w900,
-                    letterSpacing: 0.8,
+                    letterSpacing: 0.6,
                   ),
                 ),
               ],

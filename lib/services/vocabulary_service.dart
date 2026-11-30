@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 import '../models/models.dart';
 import '../utils/app_config.dart';
 import 'api_client.dart';
+import 'reading_log_service.dart';
 
 /// Service implementing Swagger VocabularyTemplate endpoints:
 /// 1. GET  /api/story-pages/{pageId}/vocabularies
@@ -51,7 +52,9 @@ class VocabularyService {
         final decoded = jsonDecode(response.body);
         final list = (decoded is Map<String, dynamic> && decoded['data'] is List)
             ? decoded['data'] as List
-            : (decoded is List ? decoded : null);
+            : ((decoded is Map<String, dynamic> && decoded['value'] is List)
+                ? decoded['value'] as List
+                : (decoded is List ? decoded : null));
         if (list != null && list.isNotEmpty) {
           final items = list
               .whereType<Map>()
@@ -64,15 +67,6 @@ class VocabularyService {
       if (kDebugMode) {
         debugPrint('[VocabularyService] Error fetching vocabularies for $pageId: $e');
       }
-    }
-
-    // Fallback nếu CM chưa cấu hình từ vựng trên server cho trang này
-    if (storyTitle != null && storyTitle.isNotEmpty) {
-      return getDefaultVocabulariesForPage(
-        pageNumber ?? 1,
-        storyTitle,
-        pageId: pageId,
-      );
     }
 
     return const [];
@@ -175,8 +169,12 @@ class VocabularyService {
 
       if (response.statusCode >= 200 && response.statusCode < 300) {
         final decoded = jsonDecode(response.body);
-        if (decoded is Map<String, dynamic>) {
-          return VocabularyTemplate.fromJson(decoded);
+        final data = (decoded is Map<String, dynamic> &&
+                decoded['data'] is Map<String, dynamic>)
+            ? decoded['data'] as Map<String, dynamic>
+            : (decoded is Map<String, dynamic> ? decoded : null);
+        if (data != null) {
+          return VocabularyTemplate.fromJson(data);
         }
       }
     } catch (e) {
@@ -185,5 +183,41 @@ class VocabularyService {
       }
     }
     return null;
+  }
+
+  /// Đồng bộ xác nhận bé đã học từ vựng với Backend API:
+  /// 1. Gọi `GET /api/story-vocabulary/{id}` để xác thực và lấy bản ghi từ vựng mới nhất từ server.
+  /// 2. Gọi `PUT /api/reading-logs/{readingLogId}/progress` (nếu đang trong phiên đọc) để ghi nhận tiến độ học trên server.
+  static Future<VocabularyTemplate> syncMarkVocabularyLearned({
+    required VocabularyTemplate vocab,
+    String? storyId,
+    String? storyTitle,
+    String? readingLogId,
+    int? currentPage,
+    int? readDurationSeconds,
+    String? token,
+  }) async {
+    VocabularyTemplate resolved = vocab;
+    if (AppConfig.isValidUuid(vocab.id)) {
+      final remote = await fetchVocabularyById(vocab.id, token: token);
+      if (remote != null) {
+        resolved = remote;
+      }
+    }
+
+    if (readingLogId != null && AppConfig.isValidUuid(readingLogId)) {
+      await ReadingLogService.updateProgress(
+        readingLogId: readingLogId,
+        currentPage: currentPage ?? 1,
+        readDurationSeconds: readDurationSeconds ?? 0,
+        token: token,
+      );
+    }
+
+    return resolved.copyWith(
+      storyId: storyId ?? vocab.storyId,
+      storyTitle: storyTitle ?? vocab.storyTitle,
+      learnedAt: DateTime.now().toIso8601String(),
+    );
   }
 }

@@ -4,10 +4,7 @@ import '../../../theme/app_theme.dart';
 import '../../../widgets/character_cutout_image.dart';
 import '../role_assignment_styles.dart';
 
-/// The vi tri vai dien trong truyen
-/// Hien thi thong tin vai dien tu Content Manager (CM).
-/// Neu be da gan ban nho: hien thi nhan vat be ve.
-/// Neu chua gan ban nho (khong du ban nho): tu dong lay mac dinh cua CM.
+/// Thẻ vị trí vai diễn trong truyện (đã tinh giản các nội dung kỹ thuật thừa, thân thiện với bé)
 class RoleSlotCard extends StatelessWidget {
   final String title;
   final String description;
@@ -32,95 +29,160 @@ class RoleSlotCard extends StatelessWidget {
 
   Widget _buildDefaultPlaceholder() {
     return Container(
-      width: 58,
-      height: 58,
-      color: AppColors.secondaryFixed,
-      child: const Icon(Icons.theater_comedy_rounded, color: AppColors.onSecondaryFixed),
+      width: 64,
+      height: 64,
+      decoration: BoxDecoration(
+        color: AppColors.secondaryFixed,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: const Icon(
+        Icons.theater_comedy_rounded,
+        color: AppColors.onSecondaryFixed,
+        size: 28,
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final hasChar = assignedCharacter != null;
+    final cleanRoleName = roleTemplate?.baseRoleName.isNotEmpty == true
+        ? roleTemplate!.baseRoleName
+        : 'Nhân vật';
 
     return GestureDetector(
       onTap: onTap,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.all(16),
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.all(14),
         decoration: RoleAssignmentStyles.roleSlotDecoration(
           isTarget: isTarget,
           hasCharacter: hasChar,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
           children: [
-            // Header: Slot Title & Target Indicator
+            // 1. Header: Huy hiệu Vai diễn & Nút đặt lại nhân vật gốc
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Row(
                   children: [
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 4,
+                      ),
                       decoration: BoxDecoration(
-                        color: isTarget ? AppColors.primary : AppColors.surfaceContainerHigh,
+                        color: isTarget
+                            ? AppColors.primary
+                            : AppColors.surfaceContainerHigh,
                         borderRadius: BorderRadius.circular(9999),
                       ),
                       child: Text(
                         title,
                         style: AppTypography.labelSm(
-                          color: isTarget ? Colors.white : AppColors.onSurfaceVariant,
-                        ),
+                          color: isTarget
+                              ? Colors.white
+                              : AppColors.onSurfaceVariant,
+                        ).copyWith(fontWeight: FontWeight.w900),
                       ),
                     ),
                     if (isTarget) ...[
                       const SizedBox(width: 8),
-                      Text(
-                        'ĐANG CHỌN',
-                        style: AppTypography.labelSm(color: AppColors.primary),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFEF3C7),
+                          borderRadius: BorderRadius.circular(9999),
+                        ),
+                        child: Text(
+                          'ĐANG CHỌN',
+                          style: AppTypography.labelSm(
+                            color: const Color(0xFFB45309),
+                          ).copyWith(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
                       ),
                     ],
                   ],
                 ),
                 if (hasChar)
-                  IconButton(
-                    icon: const Icon(Icons.close_rounded, size: 18),
-                    color: AppColors.outline,
-                    onPressed: onClear,
-                    tooltip: 'Quay lại mặc định',
+                  TextButton.icon(
+                    onPressed: onResetDefault,
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    icon: const Icon(
+                      Icons.refresh_rounded,
+                      size: 15,
+                      color: AppColors.secondary,
+                    ),
+                    label: Text(
+                      'Nhân vật gốc',
+                      style: AppTypography.labelSm(
+                        color: AppColors.secondary,
+                      ).copyWith(fontSize: 11.5),
+                    ),
                   ),
               ],
             ),
-            const SizedBox(height: 6),
-            Text(
-              roleTemplate?.roleName.isNotEmpty == true
-                  ? 'Gán cho vai: ${roleTemplate!.roleName}'
-                  : description,
-              style: AppTypography.bodySm(color: AppColors.onSurfaceVariant),
-            ),
+
             const SizedBox(height: 12),
 
-            // Slot Content
-            if (hasChar)
-              Row(
+            // 2. Nội dung nhân vật trong vai diễn
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: hasChar
+                    ? const Color(0xFFFFFBEB)
+                    : AppColors.surfaceContainerLow,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: hasChar
+                      ? const Color(0xFFFCD34D)
+                      : (isTarget
+                          ? AppColors.primary.withValues(alpha: 0.5)
+                          : AppColors.outlineVariant),
+                  width: 1.2,
+                ),
+              ),
+              child: Row(
                 children: [
                   ClipRRect(
-                    borderRadius: BorderRadius.circular(16),
-                    child: CharacterCutoutImage(
-                      imageUrl: assignedCharacter!.avatar3dUrl,
-                      width: 64,
-                      height: 64,
-                      fit: BoxFit.contain,
-                      errorFallbackBuilder: () => Container(
-                        width: 64,
-                        height: 64,
-                        color: AppColors.primaryContainer,
-                        child: const Icon(Icons.cruelty_free_rounded, color: Colors.white),
-                      ),
-                    ),
+                    borderRadius: BorderRadius.circular(14),
+                    child: hasChar
+                        ? CharacterCutoutImage(
+                            imageUrl: assignedCharacter!.avatar3dUrl,
+                            width: 64,
+                            height: 64,
+                            fit: BoxFit.contain,
+                            errorFallbackBuilder: _buildDefaultPlaceholder,
+                          )
+                        : ((roleTemplate != null &&
+                                roleTemplate!.fullDefaultAssetUrl.isNotEmpty)
+                            ? CharacterCutoutImage(
+                                imageUrl: roleTemplate!.fullDefaultAssetUrl,
+                                width: 64,
+                                height: 64,
+                                fit: BoxFit.contain,
+                                errorFallbackBuilder: _buildDefaultPlaceholder,
+                              )
+                            : _buildDefaultPlaceholder()),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 14),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -129,30 +191,57 @@ class RoleSlotCard extends StatelessWidget {
                           children: [
                             Flexible(
                               child: Text(
-                                assignedCharacter!.name,
-                                style: AppTypography.headlineSm(color: AppColors.onSurface),
+                                hasChar
+                                    ? assignedCharacter!.name
+                                    : cleanRoleName,
+                                style: AppTypography.headlineSm(
+                                  color: AppColors.onSurface,
+                                ).copyWith(fontWeight: FontWeight.w900),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ),
-                            const SizedBox(width: 6),
+                            const SizedBox(width: 8),
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 2,
+                              ),
                               decoration: BoxDecoration(
-                                color: AppColors.primaryFixed,
+                                color: hasChar
+                                    ? const Color(0xFFFEF3C7)
+                                    : AppColors.surfaceContainerHigh,
                                 borderRadius: BorderRadius.circular(9999),
                               ),
                               child: Text(
-                                'Bé vẽ',
-                                style: AppTypography.labelSm(color: AppColors.primary),
+                                hasChar ? 'Tranh của bé' : 'Nhân vật gốc',
+                                style: AppTypography.labelSm(
+                                  color: hasChar
+                                      ? const Color(0xFFB45309)
+                                      : AppColors.onSurfaceVariant,
+                                ).copyWith(fontSize: 10.5),
                               ),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 2),
+                        const SizedBox(height: 4),
                         Text(
-                          assignedCharacter!.title,
-                          style: AppTypography.bodySm(color: AppColors.onSurfaceVariant),
+                          hasChar
+                              ? 'Đồng hành xuyên suốt toàn bộ truyện'
+                              : (isTarget
+                                  ? 'Chạm bạn nhỏ bên dưới để đóng vai này'
+                                  : 'Chạm vào thẻ này nếu muốn đổi nhân vật'),
+                          style: AppTypography.bodySm(
+                            color: hasChar
+                                ? const Color(0xFF92400E)
+                                : (isTarget
+                                    ? AppColors.primary
+                                    : AppColors.onSurfaceVariant),
+                          ).copyWith(
+                            fontSize: 12.5,
+                            fontWeight:
+                                hasChar ? FontWeight.w700 : FontWeight.w600,
+                          ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -160,98 +249,8 @@ class RoleSlotCard extends StatelessWidget {
                     ),
                   ),
                 ],
-              )
-            else
-              // Trang thai chua gan: Tu dong lay mac dinh cua CM
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: AppColors.surfaceContainerLow,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: isTarget ? AppColors.primary : AppColors.outlineVariant,
-                    width: isTarget ? 1.8 : 1.0,
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(14),
-                      child: (roleTemplate != null && roleTemplate!.fullDefaultAssetUrl.isNotEmpty)
-                          ? CharacterCutoutImage(
-                              imageUrl: roleTemplate!.fullDefaultAssetUrl,
-                              width: 58,
-                              height: 58,
-                              fit: BoxFit.contain,
-                              errorFallbackBuilder: _buildDefaultPlaceholder,
-                            )
-                          : _buildDefaultPlaceholder(),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  roleTemplate?.roleName.isNotEmpty == true
-                                      ? roleTemplate!.roleName
-                                      : 'Nhân vật gốc',
-                                  style: AppTypography.headlineSm(color: AppColors.onSurface),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: AppColors.surfaceContainerHigh,
-                                  borderRadius: BorderRadius.circular(9999),
-                                ),
-                                child: Text(
-                                  'Mặc định CM',
-                                  style: AppTypography.labelSm(color: AppColors.onSurfaceVariant),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            isTarget
-                                ? 'Chạm bạn nhỏ bên dưới nếu muốn thay đổi vai này'
-                                : 'Đang dùng nhân vật gốc của truyện (CM)',
-                            style: AppTypography.bodySm(
-                              color: isTarget ? AppColors.primary : AppColors.onSurfaceVariant,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
               ),
-
-            // Reset to default character if assigned
-            if (hasChar) ...[
-              const SizedBox(height: 8),
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton.icon(
-                  onPressed: onResetDefault,
-                  icon: const Icon(Icons.refresh_rounded, size: 14),
-                  label: Text(
-                    'Quay lại mặc định của CM',
-                    style: AppTypography.labelSm(color: AppColors.secondary),
-                  ),
-                ),
-              ),
-            ],
+            ),
           ],
         ),
       ),

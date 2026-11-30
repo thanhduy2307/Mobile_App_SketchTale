@@ -320,8 +320,14 @@ class _CharacterCutoutImageState extends State<CharacterCutoutImage> {
 
     final result = await future;
     CharacterCutoutImage._inFlight.remove(src);
+    if (result != null) {
+      CharacterCutoutImage._cutoutCache[src] = result;
+    }
 
     if (!mounted) return;
+    // Nếu trong lúc chờ tải, ảnh của slot đã đổi sang nhân vật khác thì bỏ kết quả cũ
+    // (tránh hiển thị nhầm ảnh của vai trước đó vào slot hiện tại)
+    if (src != _effectiveSource) return;
     if (result != null) {
       setState(() => _cutoutImage = result);
     } else if (!_failedPrimary &&

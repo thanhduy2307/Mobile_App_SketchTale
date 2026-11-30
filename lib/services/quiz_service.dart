@@ -58,13 +58,30 @@ class QuizService {
       if (kDebugMode) {
         debugPrint('[QuizService] POST $url body: ${jsonEncode(body)}');
       }
-      final response = await _client
+      var response = await _client
           .post(
             url,
             headers: _jsonHeaders(token, withBody: true),
             body: jsonEncode(body),
           )
           .timeout(const Duration(seconds: 15));
+
+      // Fallback endpoint if route is under /api/reading-logs/child-quiz-answers
+      if (response.statusCode == 404) {
+        final altUrl = Uri.parse('${AppConfig.baseUrl}/api/reading-logs/child-quiz-answers');
+        if (altUrl != url) {
+          if (kDebugMode) {
+            debugPrint('[QuizService] Retrying with fallback POST $altUrl');
+          }
+          response = await _client
+              .post(
+                altUrl,
+                headers: _jsonHeaders(token, withBody: true),
+                body: jsonEncode(body),
+              )
+              .timeout(const Duration(seconds: 15));
+        }
+      }
 
       if (kDebugMode) {
         debugPrint(
@@ -84,7 +101,7 @@ class QuizService {
     return null;
   }
 
-  /// GET /api/reading-logs/{readingLogId}/quiz-answers
+  /// GET /api/child-quiz-answers/reading-logs/{readingLogId}
   static Future<ReadingLogQuizSummary?> fetchReadingLogSummary(
     String readingLogId, {
     String? token,
@@ -92,13 +109,27 @@ class QuizService {
     if (!AppConfig.isValidUuid(readingLogId)) return null;
     final url = Uri.parse(AppConfig.readingLogQuizAnswersUrl(readingLogId));
     try {
-      final response = await _client
+      var response = await _client
           .get(url, headers: _jsonHeaders(token))
           .timeout(const Duration(seconds: 15));
+
+      if (response.statusCode == 404) {
+        final altUrl = Uri.parse('${AppConfig.baseUrl}/api/reading-logs/$readingLogId/quiz-answers');
+        if (altUrl != url) {
+          response = await _client
+              .get(altUrl, headers: _jsonHeaders(token))
+              .timeout(const Duration(seconds: 15));
+        }
+      }
+
       if (response.statusCode >= 200 && response.statusCode < 300) {
         final decoded = jsonDecode(response.body);
-        if (decoded is Map<String, dynamic>) {
-          return ReadingLogQuizSummary.fromJson(decoded);
+        final data = (decoded is Map<String, dynamic> &&
+                decoded['data'] is Map<String, dynamic>)
+            ? decoded['data'] as Map<String, dynamic>
+            : (decoded is Map<String, dynamic> ? decoded : null);
+        if (data != null) {
+          return ReadingLogQuizSummary.fromJson(data);
         }
       }
     } catch (e) {
@@ -107,7 +138,7 @@ class QuizService {
     return null;
   }
 
-  /// GET /api/reading-logs/child-profiles/{childProfileId}/quiz-answers
+  /// GET /api/child-quiz-answers/child-profiles/{childProfileId}
   /// Whole quiz history of a child (one summary per reading session).
   static Future<List<ReadingLogQuizSummary>> fetchChildQuizHistory(
     String childProfileId, {
@@ -116,13 +147,28 @@ class QuizService {
     if (!AppConfig.isValidUuid(childProfileId)) return const [];
     final url = Uri.parse(AppConfig.childQuizHistoryUrl(childProfileId));
     try {
-      final response = await _client
+      var response = await _client
           .get(url, headers: _jsonHeaders(token))
           .timeout(const Duration(seconds: 15));
+
+      if (response.statusCode == 404) {
+        final altUrl = Uri.parse('${AppConfig.baseUrl}/api/reading-logs/child-profiles/$childProfileId/quiz-answers');
+        if (altUrl != url) {
+          response = await _client
+              .get(altUrl, headers: _jsonHeaders(token))
+              .timeout(const Duration(seconds: 15));
+        }
+      }
+
       if (response.statusCode >= 200 && response.statusCode < 300) {
         final decoded = jsonDecode(response.body);
-        if (decoded is List) {
-          return decoded
+        final list = (decoded is Map<String, dynamic> && decoded['data'] is List)
+            ? decoded['data'] as List
+            : ((decoded is Map<String, dynamic> && decoded['value'] is List)
+                ? decoded['value'] as List
+                : (decoded is List ? decoded : null));
+        if (list != null) {
+          return list
               .whereType<Map>()
               .map((e) => ReadingLogQuizSummary.fromJson(Map<String, dynamic>.from(e)))
               .toList();

@@ -2,10 +2,11 @@
 import 'dart:html' as html;
 import 'dart:async';
 import 'dart:typed_data';
+import 'package:flutter/material.dart';
 
 import 'image_picker_helper.dart';
 
-Future<PickedImageFile?> pickImageFromDeviceImpl() async {
+Future<PickedImageFile?> pickImageFromDeviceImpl({BuildContext? context}) async {
   final completer = Completer<PickedImageFile?>();
   final uploadInput = html.FileUploadInputElement()..accept = 'image/*';
   uploadInput.click();
@@ -35,4 +36,3 @@ Future<PickedImageFile?> pickImageFromDeviceImpl() async {
 
   return completer.future;
 }
-

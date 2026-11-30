@@ -96,6 +96,68 @@ enum CharacterStatus {
     }
     return CharacterStatus.preview;
   }
+
+  static CharacterStatus fromValue(dynamic value) {
+    if (value == null) {
+      return CharacterStatus.preview;
+    }
+    if (value is CharacterStatus) {
+      return value;
+    }
+    if (value is num) {
+      return fromInt(value.toInt());
+    }
+    if (value is String) {
+      final str = value.trim().toLowerCase();
+      switch (str) {
+        case 'preview':
+        case '0':
+          return CharacterStatus.preview;
+        case 'pending':
+        case '1':
+          return CharacterStatus.pending;
+        case 'approved':
+        case '2':
+          return CharacterStatus.approved;
+        case 'rejected':
+        case '3':
+          return CharacterStatus.rejected;
+        case 'hidden':
+        case '4':
+          return CharacterStatus.hidden;
+      }
+      final parsed = int.tryParse(str);
+      if (parsed != null) {
+        return fromInt(parsed);
+      }
+    }
+    return CharacterStatus.preview;
+  }
+}
+
+extension CharacterStatusX on CharacterStatus {
+  int get value => index;
+
+  String get displayName {
+    switch (this) {
+      case CharacterStatus.preview:
+        return 'Bản xem trước';
+      case CharacterStatus.pending:
+        return 'Đang chờ duyệt';
+      case CharacterStatus.approved:
+        return 'Ba Mẹ đã duyệt';
+      case CharacterStatus.rejected:
+        return 'Chưa được duyệt';
+      case CharacterStatus.hidden:
+        return 'Đã ẩn';
+    }
+  }
+
+  bool get isApproved => this == CharacterStatus.approved;
+  bool get isPending => this == CharacterStatus.pending;
+  bool get isPreview => this == CharacterStatus.preview;
+  bool get isRejected => this == CharacterStatus.rejected;
+  bool get isHidden => this == CharacterStatus.hidden;
 }
 
 enum GeneratedStoryStatus {
@@ -109,6 +171,38 @@ enum GeneratedStoryStatus {
     }
     return GeneratedStoryStatus.inProgress;
   }
+
+  static GeneratedStoryStatus fromValue(dynamic value) {
+    if (value is int) {
+      return fromInt(value);
+    }
+    if (value is GeneratedStoryStatus) {
+      return value;
+    }
+    if (value is String) {
+      final str = value.trim().toLowerCase();
+      switch (str) {
+        case 'inprogress':
+        case 'in_progress':
+        case '0':
+          return GeneratedStoryStatus.inProgress;
+        case 'completed':
+        case '1':
+          return GeneratedStoryStatus.completed;
+        case 'hidden':
+        case '2':
+          return GeneratedStoryStatus.hidden;
+      }
+    }
+    return GeneratedStoryStatus.inProgress;
+  }
+}
+
+extension GeneratedStoryStatusX on GeneratedStoryStatus {
+  int get value => index;
+  bool get isInProgress => this == GeneratedStoryStatus.inProgress;
+  bool get isCompleted => this == GeneratedStoryStatus.completed;
+  bool get isHidden => this == GeneratedStoryStatus.hidden;
 }
 
 enum StoryRoleType {

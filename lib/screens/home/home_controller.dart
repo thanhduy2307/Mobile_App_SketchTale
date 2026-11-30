@@ -14,15 +14,18 @@ class HomeController {
 
     final template = appState.storyTemplates.firstWhere(
       (t) => t.id == story.id,
-      orElse: () => const StoryTemplate(
-        id: '',
-        educationThemeId: '',
-        title: '',
-        description: '',
-        ageGroup: 1,
-        coverImageUrl: '',
-        totalPageNumbers: 0,
-        status: 0,
+      orElse: () => appState.parentRecommendedStoryTemplates.firstWhere(
+        (t) => t.id == story.id,
+        orElse: () => const StoryTemplate(
+          id: '',
+          educationThemeId: '',
+          title: '',
+          description: '',
+          ageGroup: 1,
+          coverImageUrl: '',
+          totalPageNumbers: 0,
+          status: 0,
+        ),
       ),
     );
 
@@ -63,12 +66,25 @@ class HomeController {
     }
   }
 
+  /// Lấy danh sách truyện gợi ý hôm nay ưu tiên trực tiếp từ API:
+  /// GET /api/child-profiles/{id}/story-recommends
+  static List<Story> getTodayRecommendedStories(AppState state) {
+    if (state.parentRecommendedStoryTemplates.isNotEmpty) {
+      return state.parentRecommendedStoryTemplates
+          .map((t) => t.toStory())
+          .toList();
+    }
+    return state.recommendedStories;
+  }
+
   static ({Story story1, Story story2}) getFeaturedStories(AppState state) {
-    final recStories = state.recommendedStories;
-    final s1 = recStories.isNotEmpty ? recStories.first : state.currentStory;
-    final s2 = recStories.length > 1
-        ? recStories[1]
-        : (state.stories.length > 1 ? state.stories[1] : state.currentStory);
+    final list = getTodayRecommendedStories(state);
+    final s1 = list.isNotEmpty ? list.first : state.currentStory;
+    final s2 = list.length > 1
+        ? list[1]
+        : (list.isNotEmpty
+            ? list.first
+            : (state.stories.length > 1 ? state.stories[1] : state.currentStory));
     return (story1: s1, story2: s2);
   }
 }

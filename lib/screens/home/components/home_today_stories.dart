@@ -27,10 +27,19 @@ class HomeTodayStories extends StatelessWidget {
     required Story story,
     required Color accentColor,
     required Color bevelColor,
-    required int durationMinutes,
     required bool isTablet,
   }) {
     final thumbSize = isTablet ? 78.0 : 66.0;
+
+    final rawDesc = story.subtitle.trim();
+    final cleanDesc = (rawDesc.isNotEmpty &&
+            rawDesc.toLowerCase() != 'string' &&
+            rawDesc.toLowerCase() != 'null')
+        ? rawDesc
+        : '';
+    final displayDesc = cleanDesc.isNotEmpty
+        ? cleanDesc
+        : 'Cùng khám phá câu chuyện "${story.title}" thật kỳ diệu nhé!';
 
     return MouseRegion(
       cursor: SystemMouseCursors.click,
@@ -79,47 +88,21 @@ class HomeTodayStories extends StatelessWidget {
                     Text(
                       story.title,
                       style: AppTypography.headlineSm(color: AppColors.onSurface).copyWith(
-                        fontSize: isTablet ? 16.0 : 14.0,
+                        fontSize: isTablet ? 15.0 : 13.5,
                         fontWeight: FontWeight.w800,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 4,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: AppColors.primaryFixed,
-                            borderRadius: BorderRadius.circular(9999),
-                            border: Border.all(color: const Color(0xFFFCD34D), width: 0.8),
-                          ),
-                          child: Text(
-                            '$durationMinutes phút',
-                            style: AppTypography.labelSm(color: const Color(0xFF92400E)).copyWith(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: AppColors.surfaceContainerHigh,
-                            borderRadius: BorderRadius.circular(9999),
-                          ),
-                          child: Text(
-                            'Đồng hành cùng bé',
-                            style: AppTypography.labelSm(color: AppColors.onSurfaceVariant).copyWith(
-                              fontSize: 11,
-                            ),
-                          ),
-                        ),
-                      ],
+                    const SizedBox(height: 4),
+                    Text(
+                      displayDesc,
+                      style: AppTypography.bodySm(color: AppColors.onSurfaceVariant).copyWith(
+                        fontSize: isTablet ? 12.0 : 11.0,
+                        height: 1.3,
+                      ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ],
                 ),
@@ -179,30 +162,31 @@ class HomeTodayStories extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 10),
-        Row(
-          children: [
-            Expanded(
-              child: _buildTodayStoryCard(
-                context: context,
-                story: story1,
-                accentColor: AppColors.primaryContainer,
-                bevelColor: const Color(0xFFD97706),
-                durationMinutes: story1.durationMinutes,
-                isTablet: isTablet,
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: _buildTodayStoryCard(
+                  context: context,
+                  story: story1,
+                  accentColor: AppColors.primaryContainer,
+                  bevelColor: const Color(0xFFD97706),
+                  isTablet: isTablet,
+                ),
               ),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: _buildTodayStoryCard(
-                context: context,
-                story: story2,
-                accentColor: AppColors.secondaryContainer,
-                bevelColor: const Color(0xFF006398),
-                durationMinutes: story2.durationMinutes,
-                isTablet: isTablet,
+              const SizedBox(width: 14),
+              Expanded(
+                child: _buildTodayStoryCard(
+                  context: context,
+                  story: story2,
+                  accentColor: AppColors.secondaryContainer,
+                  bevelColor: const Color(0xFF006398),
+                  isTablet: isTablet,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ],
     );

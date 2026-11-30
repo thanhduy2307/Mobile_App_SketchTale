@@ -3,7 +3,6 @@ import 'package:google_fonts/google_fonts.dart';
 
 import 'screens/collection/collection_screen.dart';
 import 'screens/drawing/drawing_screen.dart';
-import 'screens/gender_selection/gender_selection_screen.dart';
 import 'screens/home/home_screen.dart';
 import 'screens/library/library_screen.dart';
 import 'screens/login/login_screen.dart';
@@ -67,18 +66,17 @@ class _SketchTaleAppState extends State<SketchTaleApp> {
       home: ListenableBuilder(
         listenable: _appState,
         builder: (context, _) {
+          if (_appState.isInitializingSession) {
+            return const AppLoadingScreen(
+              label: 'Chào Mừng Bé Đến Với SketchTale!',
+              subtitle:
+                  'Mèo Miu đang mở cánh cửa Xứ Sở Tranh Vẽ và những câu chuyện kỳ diệu...',
+            );
+          }
           if (!_appState.isLoggedIn) {
             return LoginScreen(
               appState: _appState,
               onLoginSuccess: () {},
-            );
-          }
-          if (!_appState.hasSelectedGenderTheme) {
-            return GenderSelectionScreen(
-              appState: _appState,
-              onThemeSelected: (theme) {
-                _appState.selectGenderTheme(theme);
-              },
             );
           }
           return MainShellScreen(appState: _appState);
@@ -203,29 +201,6 @@ class _MainShellScreenState extends State<MainShellScreen> {
                 ),
               ),
               const SizedBox(height: 10),
-              Squishy3DButton.primary(
-                onPressed: () {
-                  Navigator.of(ctx).pop();
-                  widget.appState.resetGenderTheme();
-                },
-                height: 48,
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Icon(
-                      Icons.auto_awesome_rounded,
-                      color: AppColors.onPrimary,
-                      size: 20,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      'Đổi Không Gian Bé Trai / Bé Gái',
-                      style: AppTypography.labelMd(color: AppColors.onPrimary),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 10),
               Squishy3DButton.quiet(
                 onPressed: () {
                   Navigator.of(ctx).pop();
@@ -276,8 +251,12 @@ class _MainShellScreenState extends State<MainShellScreen> {
   @override
   Widget build(BuildContext context) {
     final state = widget.appState;
+    final currentBg = _currentIndex == 0
+        ? AppScreenBackground.homeAssetPath
+        : AppScreenBackground.defaultAssetPath;
 
     return AppScreenBackground(
+      assetPath: currentBg,
       child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: PreferredSize(

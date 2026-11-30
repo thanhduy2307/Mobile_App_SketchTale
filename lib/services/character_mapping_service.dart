@@ -147,4 +147,23 @@ class CharacterMappingService {
     }
     return [];
   }
+
+  /// DELETE /api/user-story-character-mappings/{id}
+  /// Đánh dấu hủy/từ chối mapping cũ trên Backend khi bé đổi vai hoặc quay về nhân vật gốc của CM
+  static Future<bool> deleteMapping(
+    String mappingId, {
+    String? token,
+  }) async {
+    if (!AppConfig.isValidUuid(mappingId)) return false;
+    final url = Uri.parse('${AppConfig.userStoryCharacterMappingsUrl}/$mappingId');
+    final headers = _buildHeaders(token);
+    try {
+      final response = await _client
+          .delete(url, headers: headers)
+          .timeout(const Duration(seconds: 10));
+      return response.statusCode >= 200 && response.statusCode < 300;
+    } catch (_) {
+      return false;
+    }
+  }
 }

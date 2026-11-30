@@ -5,18 +5,19 @@ import '../../state/app_state.dart';
 import '../story_player/story_player_screen.dart';
 import 'dialogs/role_unapproved_warning_dialog.dart';
 
-/// Controller Quan Ly Gan Vai Trong Truyen (RoleAssignmentController)
-/// Lay toan bo vai dien do Content Manager (CM) thiet lap.
-/// Be co the chon ban nho de gan vao tung vai, neu khong du ban nho thi se tu dong lay mac dinh cua CM.
+/// Controller Quản Lý Phân Vai Nhân Vật Trong Truyện (RoleAssignmentController)
+/// Tự động gom nhóm các vai diễn cùng tên qua các trang (ví dụ: Thỏ 1, Thỏ 2, Thỏ 3 -> Thỏ)
+/// để bé chỉ cần gán 1 lần là nhân vật xuất hiện xuyên suốt toàn bộ các trang của cuốn truyện.
 class RoleAssignmentController extends ChangeNotifier {
   int targetSlotIndex = 0;
   List<StoryRoleTemplate> storyRoles = [];
+  List<StoryRoleGroup> roleGroups = [];
   bool isLoadingRoles = false;
 
   int get targetSlot => targetSlotIndex + 1;
 
   void setTargetSlot(int index) {
-    final maxIndex = storyRoles.isNotEmpty ? storyRoles.length - 1 : 0;
+    final maxIndex = roleGroups.isNotEmpty ? roleGroups.length - 1 : 0;
     final clamped = index.clamp(0, maxIndex);
     if (targetSlotIndex == clamped) return;
     targetSlotIndex = clamped;
@@ -51,71 +52,70 @@ class RoleAssignmentController extends ChangeNotifier {
         storyTitle: storyTitle,
       );
     } finally {
+      roleGroups = StoryRoleGroup.groupRoles(storyRoles);
       isLoadingRoles = false;
-      if (storyRoles.isNotEmpty && targetSlotIndex >= storyRoles.length) {
+      if (roleGroups.isNotEmpty && targetSlotIndex >= roleGroups.length) {
         targetSlotIndex = 0;
       }
       notifyListeners();
     }
   }
 
-  StoryRoleTemplate? get currentTargetRole {
-    if (storyRoles.isEmpty) return null;
-    final idx = targetSlotIndex.clamp(0, storyRoles.length - 1);
-    return storyRoles[idx];
+  /// Trả về bạn nhỏ đang được gán cho nhóm vai diễn này
+  KidCharacter? getAssignedCharacterForGroup(
+    AppState state,
+    StoryRoleGroup group,
+    int index,
+  ) {
+    final byBase = state.getMappedCharacterForBaseRoleName(
+      state.currentStory.id,
+      group.baseName,
+    );
+    if (byBase != null && byBase.isParentApproved) return byBase;
+
+    for (final role in group.roles) {
+      final mapped = state.getMappedCharacterForRole(
+        state.currentStory.id,
+        role.id,
+      );
+      if (mapped != null && mapped.isParentApproved) return mapped;
+    }
+    return null;
   }
 
-  StoryRoleTemplate? get heroRole {
-    if (storyRoles.isEmpty) return null;
-    final found = storyRoles
-        .cast<StoryRoleTemplate?>()
-        .firstWhere((r) => r?.storyRoleType == StoryRoleType.mainCharacter, orElse: () => null);
-    return found ?? storyRoles.first;
-  }
-
-  StoryRoleTemplate? get companionRole {
-    if (storyRoles.length < 2) return null;
-    final found = storyRoles
-        .cast<StoryRoleTemplate?>()
-        .firstWhere((r) => r?.storyRoleType == StoryRoleType.companion, orElse: () => null);
-    return found ?? storyRoles[1];
-  }
-
-  /// Tra ve ban nho duoc gan cho vai dien nay. Neu tra ve null tuc la dang lay mac dinh cua CM.
+  /// Trả về bạn nhỏ được gán cho vai diễn đơn lẻ (tương thích ngược)
   KidCharacter? getAssignedCharacterForRole(
     AppState state,
     StoryRoleTemplate role,
     int index,
   ) {
-    final mapped = state.getMappedCharacterForRole(state.currentStory.id, role.id);
+    if (index < roleGroups.length) {
+      return getAssignedCharacterForGroup(state, roleGroups[index], index);
+    }
+    final mapped = state.getMappedCharacterForRole(
+      state.currentStory.id,
+      role.id,
+    );
     if (mapped != null && mapped.isParentApproved) return mapped;
-
-    if (index == 0 && state.heroCharacter != null && state.heroCharacter!.isParentApproved) {
-      return state.heroCharacter;
-    }
-    if (index == 1 && state.companionCharacter != null && state.companionCharacter!.isParentApproved) {
-      return state.companionCharacter;
-    }
-
     return null;
   }
 
-  /// Kiem tra ban nho nay co dang dong vai nao trong truyen nay khong
+  /// Kiểm tra bạn nhỏ này có đang đóng nhóm vai nào trong truyện này không
   StoryRoleTemplate? getAssignedRoleForCharacter(
     AppState state,
     String characterId,
   ) {
-    for (var i = 0; i < storyRoles.length; i++) {
-      final r = storyRoles[i];
-      final assigned = getAssignedCharacterForRole(state, r, i);
+    for (var i = 0; i < roleGroups.length; i++) {
+      final group = roleGroups[i];
+      final assigned = getAssignedCharacterForGroup(state, group, i);
       if (assigned != null && assigned.id == characterId) {
-        return r;
+        return group.primaryRole;
       }
     }
     return null;
   }
 
-  /// Gan ban nho vao vai dang chon
+  /// Gán bạn nhỏ vào nhóm vai đang chọn (áp dụng xuyên suốt tất cả các trang có nhân vật đó)
   Future<void> assignCharacterToTargetSlot({
     required BuildContext context,
     required AppState state,
@@ -126,30 +126,49 @@ class RoleAssignmentController extends ChangeNotifier {
       return;
     }
 
-    if (storyRoles.isEmpty) return;
+    if (roleGroups.isEmpty) {
+      await state.assignCharacterToEntireStory(
+        storyId: state.currentStory.id,
+        characterId: character.id,
+        roles: storyRoles,
+      );
+      notifyListeners();
+      return;
+    }
 
-    final effectiveIndex = targetSlotIndex.clamp(0, storyRoles.length - 1);
-    final targetRole = storyRoles[effectiveIndex];
+    final effectiveIndex = targetSlotIndex.clamp(0, roleGroups.length - 1);
+    final targetGroup = roleGroups[effectiveIndex];
 
-    // Neu ban nho nay da duoc gan cho vai khac trong truyen, go vai cu de tro ve mac dinh cua CM
-    for (var i = 0; i < storyRoles.length; i++) {
+    // 1. Nếu bạn nhỏ này đang được gán ở một nhóm vai khác (ví dụ đang ở vai Rùa mà chuyển sang đóng vai Thỏ),
+    // gỡ bạn nhỏ khỏi nhóm vai cũ để 2 nhân vật khác nhau trong truyện không bị trùng cùng 1 hình
+    for (var i = 0; i < roleGroups.length; i++) {
       if (i != effectiveIndex) {
-        final otherRole = storyRoles[i];
-        final otherAssigned = getAssignedCharacterForRole(state, otherRole, i);
+        final otherGroup = roleGroups[i];
+        final otherAssigned = getAssignedCharacterForGroup(state, otherGroup, i);
         if (otherAssigned != null && otherAssigned.id == character.id) {
-          state.clearRoleMapping(state.currentStory.id, otherRole.id);
+          for (final r in otherGroup.roles) {
+            state.clearRoleMapping(
+              state.currentStory.id,
+              r.id,
+              roleName: otherGroup.baseName,
+            );
+          }
           if (i == 0) state.assignHeroCharacter(null);
           if (i == 1) state.assignCompanionCharacter(null);
         }
       }
     }
 
-    // Gan vao vai hien tai
-    await state.assignCharacterRole(
-      storyId: state.currentStory.id,
-      storyRoleTemplateId: targetRole.id,
-      characterId: character.id,
-    );
+    // 2. Gán bạn nhỏ cho TOÀN BỘ các roleId thuộc nhóm vai này (ví dụ Thỏ 1, Thỏ 2, Thỏ 3, Thỏ 4, Thỏ 5)
+    // để nhân vật xuất hiện xuyên suốt ở tất cả các trang của cuốn truyện!
+    for (final role in targetGroup.roles) {
+      state.assignCharacterRole(
+        storyId: state.currentStory.id,
+        storyRoleTemplateId: role.id,
+        characterId: character.id,
+        roleName: targetGroup.baseName,
+      );
+    }
 
     if (effectiveIndex == 0) {
       state.assignHeroCharacter(character);
@@ -157,26 +176,22 @@ class RoleAssignmentController extends ChangeNotifier {
       state.assignCompanionCharacter(character);
     }
 
-    // Tu dong chuyen sang vai tiep theo chua duoc gan nhan vat (neu con vai chua gan)
-    for (var i = 0; i < storyRoles.length; i++) {
-      final r = storyRoles[i];
-      final char = getAssignedCharacterForRole(state, r, i);
-      if (char == null) {
-        targetSlotIndex = i;
-        break;
-      }
-    }
-
     notifyListeners();
   }
 
-  /// Tra vai dien ve mac dinh cua CM
-  void resetRoleToDefault({
+  /// Trả nhóm vai diễn về nhân vật gốc của truyện
+  void resetGroupToDefault({
     required AppState state,
-    required StoryRoleTemplate role,
+    required StoryRoleGroup group,
     required int index,
   }) {
-    state.clearRoleMapping(state.currentStory.id, role.id);
+    for (final role in group.roles) {
+      state.clearRoleMapping(
+        state.currentStory.id,
+        role.id,
+        roleName: group.baseName,
+      );
+    }
     if (index == 0) {
       state.assignHeroCharacter(null);
     } else if (index == 1) {
@@ -185,28 +200,49 @@ class RoleAssignmentController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Trả vai diễn về mặc định (tương thích ngược)
+  void resetRoleToDefault({
+    required AppState state,
+    required StoryRoleTemplate role,
+    required int index,
+  }) {
+    if (index < roleGroups.length) {
+      resetGroupToDefault(
+        state: state,
+        group: roleGroups[index],
+        index: index,
+      );
+      return;
+    }
+    state.clearRoleMapping(
+      state.currentStory.id,
+      role.id,
+      roleName: role.baseRoleName,
+    );
+    notifyListeners();
+  }
+
   void startStory(BuildContext context, AppState state) {
-    for (var i = 0; i < storyRoles.length; i++) {
-      final role = storyRoles[i];
-      final assigned = getAssignedCharacterForRole(state, role, i);
-      if (assigned != null) {
-        if (!assigned.isParentApproved) {
-          RoleUnapprovedWarningDialog.show(context, assigned.name);
-          return;
-        }
-        state.assignCharacterRole(
-          storyId: state.currentStory.id,
-          storyRoleTemplateId: role.id,
-          characterId: assigned.id,
-        );
+    for (var i = 0; i < roleGroups.length; i++) {
+      final group = roleGroups[i];
+      final assigned = getAssignedCharacterForGroup(state, group, i);
+      if (assigned != null && !assigned.isParentApproved) {
+        RoleUnapprovedWarningDialog.show(context, assigned.name);
+        return;
       }
     }
+
+    // Truyền đầy đủ danh sách storyRoles đã nạp vào StoryPlayerScreen để hiển thị đúng vai ngay từ frame đầu tiên
+    final storyWithRoles = storyRoles.isNotEmpty
+        ? state.currentStory.copyWith(roles: storyRoles)
+        : state.currentStory;
+    state.currentStory = storyWithRoles;
 
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => StoryPlayerScreen(
           appState: state,
-          story: state.currentStory,
+          story: storyWithRoles,
         ),
       ),
     );

@@ -3,11 +3,12 @@ import '../../../models/models.dart';
 import '../../../state/app_state.dart';
 import '../../../theme/app_theme.dart';
 import '../../../widgets/app_loading.dart';
+import '../../role_assignment/dialogs/role_unapproved_warning_dialog.dart';
 import '../story_player_styles.dart';
 
-/// 🎭 BottomSheet: Gán nhân vật của bé vào vai diễn trong truyện
-/// Cho phép bé chọn bạn nhỏ (phải được Ba Mẹ duyệt) để đóng vai chính hoặc bạn đồng hành,
-/// hoặc quay về mẫu nhân vật gốc của Content Manager (CM).
+/// BottomSheet: Gán nhân vật của bé vào vai diễn xuyên suốt toàn bộ các trang truyện
+/// Cho phép bé chọn 1 nhân vật đồng hành xuyên suốt tất cả các trang từ đầu đến cuối truyện,
+/// hoặc phân vai chi tiết từng nhân vật, hoặc quay về mẫu nhân vật gốc của Content Manager (CM).
 class RoleAssignmentSheet extends StatefulWidget {
   final AppState appState;
   final Story story;
@@ -63,10 +64,34 @@ class _RoleAssignmentSheetState extends State<RoleAssignmentSheet> {
     );
     if (fromState != null && fromState.isParentApproved) return fromState;
 
+    // 1.5. Kiem tra mapping theo ten nhom vai (vi du: "Thỏ" hoac "Rùa")
+    final fromBase = widget.appState.getMappedCharacterForBaseRoleName(
+      widget.story.id,
+      role.baseRoleName,
+    );
+    if (fromBase != null && fromBase.isParentApproved) return fromBase;
+
+    // Neu vai nay da duoc be chu dong go ve mac dinh CM thi khong lay mapping cu tu may chu
+    if (widget.appState.isRoleExplicitlyCleared(
+      widget.story.id,
+      role.id,
+      roleName: role.baseRoleName,
+    )) {
+      return null;
+    }
+
     // 2. Kiem tra mapping tu may chu cho dung vai nay
     for (final m in widget.storyMappings) {
       if (m.isApproved &&
           m.storyRoleTemplateId.toLowerCase() == role.id.toLowerCase()) {
+        if (widget.appState.isCharacterAssignedToAnotherRoleInStory(
+          storyId: widget.story.id,
+          characterId: m.characterId,
+          currentRoleId: role.id,
+          currentBaseRoleName: role.baseRoleName,
+        )) {
+          continue;
+        }
         for (final c in widget.appState.characters) {
           if (c.id == m.characterId && c.isParentApproved) return c;
         }
@@ -75,6 +100,471 @@ class _RoleAssignmentSheetState extends State<RoleAssignmentSheet> {
 
     // Neu vai nay chua duoc gan rieng, tra ve null de he thong tu dong lay anh goc tu CM
     return null;
+  }
+
+  KidCharacter? _resolveGlobalStoryCharacter() {
+    final globalChar = widget.appState.getGlobalMappedCharacterForStory(
+      widget.story.id,
+    );
+    if (globalChar != null && globalChar.isParentApproved) return globalChar;
+
+    // Nếu truyện chỉ có 1 vai diễn và vai đó đã được gán nhân vật, hiển thị đồng bộ ở thẻ toàn truyện
+    if (widget.storyRoles.length == 1) {
+      return _resolveMappedKidCharacter(widget.storyRoles.first);
+    }
+    return null;
+  }
+
+  Widget _buildGlobalWholeStoryAssignmentCard() {
+    final globalChar = _resolveGlobalStoryCharacter();
+    final isGlobalMapped = globalChar != null;
+    final totalPages = widget.story.totalPages > 0
+        ? widget.story.totalPages
+        : (widget.story.pages.isNotEmpty ? widget.story.pages.length : 1);
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: isGlobalMapped
+              ? const [Color(0xFFFFFBEB), Color(0xFFFEF3C7)]
+              : const [Color(0xFFF0F9FF), Color(0xFFE0F2FE)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: isGlobalMapped
+              ? const Color(0xFFF59E0B)
+              : const Color(0xFF7DD3FC),
+          width: 1.8,
+        ),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x12001050),
+            offset: Offset(0, 3),
+            blurRadius: 8,
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isGlobalMapped
+                            ? const Color(0xFFF59E0B)
+                            : const Color(0xFF0284C7),
+                        borderRadius: BorderRadius.circular(9999),
+                      ),
+                      child: Text(
+                        'Toàn bộ truyện ($totalPages trang)',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      'Gán 1 Nhân Vật Xuyên Suốt Truyện',
+                      style: AppTypography.headlineSm(
+                        color: AppColors.onSurface,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (isGlobalMapped)
+                TextButton.icon(
+                  onPressed: () {
+                    widget.appState.resetRoleMappingsForStory(widget.story.id);
+                    widget.storyMappings.clear();
+                    setState(() {});
+                    widget.onRolesChanged();
+                    widget.onShowToast(
+                      'Đã đặt lại nhân vật nguyên bản của câu chuyện.',
+                    );
+                  },
+                  icon: const Icon(Icons.refresh_rounded, size: 14),
+                  label: const Text(
+                    'Nhân vật gốc',
+                    style: TextStyle(fontSize: 11),
+                  ),
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.onSurfaceVariant,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            isGlobalMapped
+                ? 'Bạn "${globalChar.name}" đang đồng hành xuyên suốt tất cả $totalPages trang của truyện.'
+                : 'Chọn 1 bạn nhỏ dưới đây để bạn ấy xuất hiện xuyên suốt ở tất cả các trang của cuốn truyện nhé!',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: isGlobalMapped ? FontWeight.w800 : FontWeight.w600,
+              color: isGlobalMapped
+                  ? const Color(0xFF92400E)
+                  : AppColors.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 10),
+          if (widget.appState.approvedCharacters.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 6),
+              child: Text(
+                'Chưa có nhân vật nào được Ba Mẹ duyệt. Bé hãy nhờ Ba Mẹ duyệt nhân vật ở Tủ Đồ nhé.',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: AppColors.onSurfaceVariant,
+                ),
+              ),
+            )
+          else
+            SizedBox(
+              height: 110,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                physics: const BouncingScrollPhysics(),
+                itemCount: widget.appState.approvedCharacters.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 8),
+                itemBuilder: (context, idx) {
+                  final char = widget.appState.approvedCharacters[idx];
+                  final isAssignedHere = globalChar?.id == char.id;
+                  final isApproved = char.isParentApproved;
+
+                  return GestureDetector(
+                    onTap: () {
+                      if (!isApproved) return;
+                      widget.appState.assignCharacterToEntireStory(
+                        storyId: widget.story.id,
+                        characterId: char.id,
+                        roles: widget.storyRoles,
+                      );
+                      setState(() {});
+                      widget.onRolesChanged();
+                      widget.onShowToast(
+                        'Đã gán bạn "${char.name}" xuất hiện xuyên suốt tất cả $totalPages trang truyện!',
+                      );
+                    },
+                    child: Container(
+                      width: 94,
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        color: isAssignedHere
+                            ? const Color(0xFFFEF3C7)
+                            : Colors.white,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: isAssignedHere
+                              ? const Color(0xFFD97706)
+                              : AppColors.outlineVariant,
+                          width: isAssignedHere ? 2.2 : 1.0,
+                        ),
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Expanded(
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: char.avatar3dUrl.startsWith('assets/')
+                                  ? Image.asset(
+                                      char.avatar3dUrl,
+                                      fit: BoxFit.contain,
+                                    )
+                                  : Image.network(
+                                      char.avatar3dUrl,
+                                      fit: BoxFit.cover,
+                                      loadingBuilder: appImageLoadingBuilder,
+                                      errorBuilder: (_, _, _) => const Icon(
+                                        Icons.cruelty_free_rounded,
+                                        size: 28,
+                                        color: AppColors.primary,
+                                      ),
+                                    ),
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            char.name,
+                            style: AppTypography.labelSm(
+                              color: isAssignedHere
+                                  ? const Color(0xFF92400E)
+                                  : AppColors.onSurface,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          Text(
+                            isAssignedHere ? 'Toàn truyện' : 'Chọn toàn truyện',
+                            style: TextStyle(
+                              fontSize: 9.5,
+                              color: isAssignedHere
+                                  ? const Color(0xFFB45309)
+                                  : AppColors.onSurfaceVariant,
+                              fontWeight: isAssignedHere
+                                  ? FontWeight.w900
+                                  : FontWeight.normal,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRoleGroupAssignmentItem(StoryRoleGroup group) {
+    final role = group.primaryRole;
+    KidCharacter? mappedChar;
+    for (final r in group.roles) {
+      mappedChar = _resolveMappedKidCharacter(r);
+      if (mappedChar != null) break;
+    }
+    final isRoleMapped = mappedChar != null;
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: StoryPlayerStyles.roleCardDecoration(isRoleMapped: isRoleMapped),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: StoryPlayerStyles.roleBadgeDecoration,
+                    child: Text(
+                      role.storyRoleType == StoryRoleType.mainCharacter
+                          ? 'Vai diễn'
+                          : 'Bạn đồng hành',
+                      style: AppTypography.labelSm(color: AppColors.secondary),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    group.baseName,
+                    style: AppTypography.headlineSm(color: AppColors.onSurface),
+                  ),
+                ],
+              ),
+              if (isRoleMapped)
+                TextButton.icon(
+                  onPressed: () {
+                    for (final r in group.roles) {
+                      widget.appState.clearRoleMapping(
+                        widget.story.id,
+                        r.id,
+                        roleName: group.baseName,
+                      );
+                      widget.storyMappings.removeWhere(
+                        (m) =>
+                            m.storyRoleTemplateId.toLowerCase() ==
+                            r.id.toLowerCase(),
+                      );
+                    }
+                    setState(() {});
+                    widget.onRolesChanged();
+                    widget.onShowToast(
+                      'Đã chuyển vai "${group.baseName}" về nhân vật gốc của truyện.',
+                    );
+                  },
+                  icon: const Icon(Icons.refresh_rounded, size: 14),
+                  label: const Text('Nhân vật gốc', style: TextStyle(fontSize: 11)),
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.onSurfaceVariant,
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            isRoleMapped
+                ? 'Bạn nhỏ đang đóng vai: ${mappedChar.name} (xuyên suốt toàn truyện)'
+                : 'Đang dùng: Nhân vật gốc của câu chuyện',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: isRoleMapped ? FontWeight.bold : FontWeight.normal,
+              color: isRoleMapped ? AppColors.secondary : AppColors.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 10),
+          if (widget.appState.approvedCharacters.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 8),
+              child: Text(
+                'Chưa có nhân vật nào được Ba Mẹ duyệt. Bé hãy nhờ Ba Mẹ duyệt nhân vật ở Tủ Đồ nhé.',
+                style: TextStyle(fontSize: 11, color: AppColors.onSurfaceVariant),
+              ),
+            )
+          else
+            SizedBox(
+              height: 106,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                physics: const BouncingScrollPhysics(),
+                itemCount: widget.appState.approvedCharacters.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 8),
+                itemBuilder: (context, idx) {
+                  final char = widget.appState.approvedCharacters[idx];
+                  final isAssignedHere = mappedChar?.id == char.id;
+                  final isApproved = char.isParentApproved;
+
+                  return GestureDetector(
+                    onTap: () {
+                      if (!isApproved) {
+                        RoleUnapprovedWarningDialog.show(context, char.name);
+                        return;
+                      }
+
+                      // Gỡ nhân vật này khỏi các nhóm vai khác (nếu đang đóng vai khác)
+                      final allGroups = StoryRoleGroup.groupRoles(widget.storyRoles);
+                      for (final otherGroup in allGroups) {
+                        if (otherGroup.baseName.toLowerCase() !=
+                            group.baseName.toLowerCase()) {
+                          for (final otherRole in otherGroup.roles) {
+                            final otherAssigned = _resolveMappedKidCharacter(
+                              otherRole,
+                            );
+                            if (otherAssigned != null &&
+                                otherAssigned.id == char.id) {
+                              widget.appState.clearRoleMapping(
+                                widget.story.id,
+                                otherRole.id,
+                                roleName: otherGroup.baseName,
+                              );
+                            }
+                            widget.storyMappings.removeWhere(
+                              (m) =>
+                                  m.storyRoleTemplateId.toLowerCase() ==
+                                      otherRole.id.toLowerCase() &&
+                                  m.characterId == char.id,
+                            );
+                          }
+                        }
+                      }
+
+                      // Gán nhân vật này cho TOÀN BỘ các role thuộc nhóm vai (ví dụ Thỏ 1..Thỏ 5)
+                      for (final r in group.roles) {
+                        widget.appState.assignCharacterRole(
+                          storyId: widget.story.id,
+                          storyRoleTemplateId: r.id,
+                          characterId: char.id,
+                          roleName: group.baseName,
+                        );
+                      }
+                      setState(() {});
+                      widget.onRolesChanged();
+                      widget.onShowToast(
+                        'Đã chọn bạn "${char.name}" vào vai "${group.baseName}" xuyên suốt toàn truyện!',
+                      );
+                    },
+                    child: Container(
+                      width: 90,
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        color: isAssignedHere
+                            ? AppColors.secondaryFixedDim.withValues(alpha: 0.3)
+                            : AppColors.surfaceContainerLowest,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: isAssignedHere
+                              ? AppColors.secondary
+                              : AppColors.outlineVariant,
+                          width: isAssignedHere ? 2 : 1,
+                        ),
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Expanded(
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: char.avatar3dUrl.startsWith('assets/')
+                                  ? Image.asset(
+                                      char.avatar3dUrl,
+                                      fit: BoxFit.contain,
+                                    )
+                                  : Image.network(
+                                      char.avatar3dUrl,
+                                      fit: BoxFit.cover,
+                                      loadingBuilder: appImageLoadingBuilder,
+                                      errorBuilder: (_, _, _) => const Icon(
+                                        Icons.cruelty_free_rounded,
+                                        size: 28,
+                                        color: AppColors.primary,
+                                      ),
+                                    ),
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            char.name,
+                            style: AppTypography.labelSm(
+                              color: isAssignedHere
+                                  ? AppColors.secondary
+                                  : AppColors.onSurface,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          Text(
+                            isAssignedHere ? 'Đang chọn' : 'Chọn bạn',
+                            style: TextStyle(
+                              fontSize: 9.5,
+                              color: isAssignedHere
+                                  ? AppColors.secondary
+                                  : AppColors.onSurfaceVariant,
+                              fontWeight: isAssignedHere
+                                  ? FontWeight.bold
+                                  : FontWeight.normal,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+        ],
+      ),
+    );
   }
 
   Widget _buildRoleAssignmentItem(StoryRoleTemplate role) {
@@ -118,6 +608,11 @@ class _RoleAssignmentSheetState extends State<RoleAssignmentSheet> {
                 TextButton.icon(
                   onPressed: () {
                     widget.appState.clearRoleMapping(widget.story.id, role.id);
+                    widget.storyMappings.removeWhere(
+                      (m) =>
+                          m.storyRoleTemplateId.toLowerCase() ==
+                          role.id.toLowerCase(),
+                    );
                     if (role.storyRoleType == StoryRoleType.mainCharacter) {
                       widget.appState.assignHeroCharacter(null);
                     } else if (role.storyRoleType == StoryRoleType.companion) {
@@ -183,31 +678,7 @@ class _RoleAssignmentSheetState extends State<RoleAssignmentSheet> {
                   return GestureDetector(
                     onTap: () {
                       if (!isApproved) {
-                        showDialog(
-                          context: context,
-                          builder: (c) => AlertDialog(
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            title: const Row(
-                              children: [
-                                Icon(Icons.hourglass_empty_rounded, size: 18, color: Color(0xFFD97706)),
-                                SizedBox(width: 6),
-                                Text('Chờ Ba Mẹ Duyệt', style: TextStyle(fontSize: 16)),
-                              ],
-                            ),
-                            content: Text(
-                              'Bạn nhỏ "${char.name}" đang chờ Ba Mẹ duyệt. Bé hãy nhờ Ba Mẹ duyệt trước khi mang bạn vào kể chuyện nhé.',
-                              style: const TextStyle(fontSize: 13),
-                            ),
-                            actions: [
-                              TextButton(
-                                onPressed: () => Navigator.of(c).pop(),
-                                child: const Text('Đã hiểu'),
-                              ),
-                            ],
-                          ),
-                        );
+                        RoleUnapprovedWarningDialog.show(context, char.name);
                         return;
                       }
 
@@ -380,28 +851,22 @@ class _RoleAssignmentSheetState extends State<RoleAssignmentSheet> {
           const SizedBox(height: 14),
 
           Expanded(
-            child: ListView(
-              physics: const BouncingScrollPhysics(),
-              children: [
-                if (widget.storyRoles.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.all(24),
-                    child: Center(
-                      child: Text(
-                        'Câu chuyện này không có vai diễn tùy biến nào.',
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: AppColors.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                  )
-                else
-                  for (final role in widget.storyRoles) ...[
-                    _buildRoleAssignmentItem(role),
-                    const SizedBox(height: 14),
+            child: Builder(
+              builder: (context) {
+                final groups = StoryRoleGroup.groupRoles(widget.storyRoles);
+                return ListView(
+                  physics: const BouncingScrollPhysics(),
+                  children: [
+                    if (groups.isEmpty)
+                      _buildGlobalWholeStoryAssignmentCard()
+                    else
+                      for (final group in groups) ...[
+                        _buildRoleGroupAssignmentItem(group),
+                        const SizedBox(height: 14),
+                      ],
                   ],
-              ],
+                );
+              },
             ),
           ),
 
@@ -413,6 +878,7 @@ class _RoleAssignmentSheetState extends State<RoleAssignmentSheet> {
                 child: OutlinedButton(
                   onPressed: () {
                     widget.appState.resetRoleMappingsForStory(widget.story.id);
+                    widget.storyMappings.clear();
                     setState(() {});
                     widget.onRolesChanged();
                     widget.onShowToast(

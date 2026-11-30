@@ -6,6 +6,7 @@ import '../../theme/app_theme.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/app_loading.dart';
 import '../../widgets/app_screen_background.dart';
+import '../../widgets/kid_friendly_alert.dart';
 import '../../widgets/story_player/story_audio_player_card.dart';
 import '../../widgets/story_player/story_canvas_view.dart';
 import '../../widgets/story_player/story_header_bar.dart';
@@ -25,11 +26,8 @@ export '../../widgets/story_player/story_tab_bar.dart' show StoryPlayerTab;
 export 'story_player_controller.dart';
 export 'story_player_styles.dart';
 
-/// 📖 Trình Đọc Truyện Tương Tác Trẻ Em (Clean View Component)
-/// Cấu trúc theo mô hình React JSX + CSS:
-/// - Toàn bộ Logic/Audio/Timeline/Quiz nằm trong [StoryPlayerController]
-/// - Toàn bộ Stylesheet/BoxDecoration nằm trong [StoryPlayerStyles]
-/// - Giao diện chỉ thuần túy render cấu trúc cây component, cực kỳ ngắn gọn và dễ bảo trì.
+/// Trình Đọc Truyện Tương Tác Trẻ Em - Bố cục "Sách Mở 2 Cột" (2-column split layout)
+/// Tối ưu cho màn hình tablet ngang tỉ lệ 16:10 (2560x1600px), hiển thị trọn vẹn trong 1 khung hình (100vh).
 class StoryPlayerScreen extends StatefulWidget {
   final AppState appState;
   final Story story;
@@ -86,15 +84,7 @@ class _StoryPlayerScreenState extends State<StoryPlayerScreen>
 
   void _showToast(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        duration: const Duration(seconds: 2),
-      ),
-    );
+    KidFriendlyAlert.showToast(context, message: message);
   }
 
   void _openQuizRewardScreen() {
@@ -109,15 +99,28 @@ class _StoryPlayerScreenState extends State<StoryPlayerScreen>
           : widget.story.quizTemplates,
       isCompleted: true,
     );
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => QuizRewardScreen(
-          appState: widget.appState,
-          story: storyForQuiz,
-          readingLogId: _controller.activeReadingLogId,
-        ),
-      ),
-    );
+    Navigator.of(context)
+        .push<bool>(
+          MaterialPageRoute(
+            builder: (_) => QuizRewardScreen(
+              appState: widget.appState,
+              story: storyForQuiz,
+              readingLogId: _controller.activeReadingLogId,
+            ),
+          ),
+        )
+        .then((replayFromStart) {
+          if (replayFromStart == true && mounted) {
+            _controller.setActiveTab(StoryPlayerTab.reader);
+            final pages = _controller.pages.isNotEmpty
+                ? _controller.pages
+                : widget.story.pages;
+            if (pages.isNotEmpty) {
+              _controller.changePage(0, pages, autoPlayAudio: false);
+              _controller.replayPageMotion();
+            }
+          }
+        });
   }
 
   @override
@@ -200,302 +203,467 @@ class _StoryPlayerScreenState extends State<StoryPlayerScreen>
 
           return Scaffold(
             backgroundColor: Colors.transparent,
-          body: SafeArea(
-            child: SingleChildScrollView(
-              controller: _scrollController,
-              physics: const BouncingScrollPhysics(),
-              padding: EdgeInsets.symmetric(
-                horizontal: Responsive.horizontalPadding(context),
-                vertical: 10,
-              ),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    maxWidth: Responsive.kMaxContentWidth,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      // 1. Top Header Bar (Back, Title, Progress Dots, Language & Safety Report)
-                      StoryHeaderBar(
-                        title: widget.story.title,
-                        currentPageIndex: _controller.currentPageIndex,
-                        totalPages: pages.length,
-                        onPageDotTap: (index) =>
-                            _controller.changePage(index, pages),
-                        showEnglish: _controller.showEnglish,
-                        onToggleEnglish: _controller.toggleEnglish,
-                        onReportTap: () => ContentReportDialog.show(
-                          context,
-                          storyId: widget.story.id,
-                          token: widget.appState.authToken,
-                          onShowToast: _showToast,
-                        ),
-                        onBackPressed: () => Navigator.of(context).pop(),
-                        showRolesButton: true,
-                        onRolesTap: () => RoleAssignmentSheet.show(
-                          context,
-                          appState: widget.appState,
-                          story: widget.story,
-                          storyRoles: _controller.storyRoles,
-                          storyMappings: _controller.storyMappings,
-                          onShowToast: _showToast,
-                          onRolesChanged: () {
-                            _controller.isOriginalTemplate = false;
-                            if (_controller.pages.isNotEmpty &&
-                                _controller.currentPageIndex < _controller.pages.length) {
-                              _controller.syncActionForCurrentPage(
-                                _controller.pages[_controller.currentPageIndex],
-                              );
-                            }
-                            setState(() {});
-                          },
-                        ),
-                      ),
-
-                      const SizedBox(height: 10),
-
-                      // 2. Playful Mode Tab Bar (Ẩn tạm thời theo yêu cầu người dùng, giữ nguyên code dùng lại sau)
-                      if (_showExtraTabs) ...[
-                        StoryTabBar(
-                          activeTab: _controller.activeTab,
-                          onTabChanged: (tab) => _controller.setActiveTab(tab),
-                          vocabCount: vocabList.length,
-                          quizCount: _controller.storyQuizzes.length,
-                        ),
-                        const SizedBox(height: 12),
-                      ],
-
-                      // 3. Tab Contents: Reader or Vocabulary or Quiz
-                      if (_controller.activeTab == StoryPlayerTab.reader) ...[
-                        // A. 16:9 Canvas bám sát 100% thiết lập của Content Manager (CM)
-                        Builder(
-                          builder: (context) {
-                            final stageSlots = _controller.buildStageSlotItems(
-                              currentPage,
-                            );
-                            final liveSubtitle = (currentPage != null && currentPage.subtitles.isNotEmpty)
-                                ? currentPage.subtitleAtPlayhead(_controller.playheadMs)
-                                : (currentPage?.characterSpeech ?? currentPage?.textContent ?? '');
-                            final effectiveSubtitle = (liveSubtitle.trim().isNotEmpty &&
-                                    liveSubtitle.trim().toLowerCase() != 'string' &&
-                                    liveSubtitle.trim().toLowerCase() != 'null')
-                                ? liveSubtitle.trim()
-                                : 'Trang ${_controller.currentPageIndex + 1}: Cùng khám phá câu chuyện "${widget.story.title}"';
-
-                            final rawImg = currentPage?.imageUrl ?? '';
-                            final effectiveImage = (rawImg.isNotEmpty &&
-                                    rawImg.toLowerCase() != 'string' &&
-                                    !rawImg.toLowerCase().endsWith('/string') &&
-                                    rawImg.toLowerCase() != 'null')
-                                ? rawImg
-                                : ((widget.story.coverUrl.isNotEmpty &&
-                                        widget.story.coverUrl.toLowerCase() != 'string' &&
-                                        !widget.story.coverUrl.toLowerCase().endsWith('/string'))
-                                    ? widget.story.coverUrl
-                                    : 'assets/images/Br.png');
-
-                            return AnimatedSwitcher(
-                              duration: const Duration(milliseconds: 380),
-                              switchInCurve: Curves.easeOut,
-                              switchOutCurve: Curves.easeIn,
-                              layoutBuilder: (currentChild, previousChildren) {
-                                return Stack(
-                                  alignment: Alignment.center,
-                                  children: <Widget>[
-                                    ...previousChildren,
-                                    if (currentChild != null) currentChild,
-                                  ],
-                                );
-                              },
-                              child: StoryCanvasView(
-                                key: ValueKey('canvas-page-${currentPage?.id ?? _controller.currentPageIndex}'),
-                                imageUrl: effectiveImage,
-                                chapterTitle:
-                                    currentPage?.chapterTitle ??
-                                    'Trang ${_controller.currentPageIndex + 1} / ${pages.length}',
-                                category: widget.story.category,
-                                subtitleText: effectiveSubtitle,
-                                stageSlots: stageSlots,
-                                heroCharacter: widget.appState.heroCharacter,
-                              ),
-                            );
-                          },
-                        ),
-
-                        const SizedBox(height: 12),
-
-                        // B. Dedicated Kid-Friendly Interactive Audio Player Card
-                        StoryAudioPlayerCard(
-                          isPlaying: _controller.isPlayingAudio,
-                          position: _controller.audioPosition,
-                          duration: _controller.audioDuration,
-                          onTogglePlay: _controller.toggleAudio,
-                          onSeek: (pos) => _controller.audioService.seek(pos),
-                          onRewind5s: () =>
-                              _controller.audioService.rewind5Seconds(),
-                          narratorName:
-                              currentPage?.narratorName ?? 'Chú Gấu Pô',
-                          audioUrl: currentPage?.audioNarrationUrl,
-                        ),
-
-                        const SizedBox(height: 12),
-
-                        // C. Clean Kid-Friendly Story Text Card với Highlight Từ Vựng & Linh vật tương tác (Giu nguyen giao dien doc nhu cu)
-                        Builder(
-                          builder: (context) {
-                            final currentPageId = (currentPage?.id ?? '').toLowerCase();
-                            final List<VocabularyTemplate> combinedVocabs = [
-                              ..._controller.pageVocabularies,
-                              if (currentPage != null && currentPage.vocabularies.isNotEmpty)
-                                ...currentPage.vocabularies,
-                              if (currentPage != null && currentPage.vocab != null)
-                                VocabularyTemplate(
-                                  id: 'embedded_${currentPage.pageNumber}',
-                                  storyPageTemplateId: currentPage.id ?? '',
-                                  word: currentPage.vocab!.word,
-                                  meaning: currentPage.vocab!.definition,
-                                ),
-                              ..._controller.allStoryVocabularies.values.where(
-                                (v) =>
-                                    currentPageId.isEmpty ||
-                                    v.storyPageTemplateId.isEmpty ||
-                                    v.storyPageTemplateId.toLowerCase() == currentPageId,
-                              ),
-                            ];
-                            final Map<String, VocabularyTemplate> dedupMap = {};
-                            for (final v in combinedVocabs) {
-                              final key = v.word.trim().toLowerCase();
-                              if (key.isNotEmpty && !dedupMap.containsKey(key)) {
-                                dedupMap[key] = v;
-                              }
-                            }
-                            final effectiveVocabs = dedupMap.values.toList();
-
-                            final rawContent = currentPage?.textContent ?? '';
-                            final effectiveContent = (rawContent.isNotEmpty &&
-                                    rawContent.toLowerCase() != 'string' &&
-                                    rawContent.toLowerCase() != 'null')
-                                ? rawContent
-                                : 'Trang ${_controller.currentPageIndex + 1}: Bé hãy cùng khám phá câu chuyện "${widget.story.title}" thật kỳ diệu nhé!';
-
-                            return StoryTextCard(
-                              textContent: effectiveContent,
-                              englishSubtitle: currentPage?.englishSubtitle,
-                              showEnglish: _controller.showEnglish,
-                              narratorName:
-                                  currentPage?.narratorName ?? 'Chú Gấu Pô',
-                              audioPosition: _controller.audioPosition,
-                              audioDuration: _controller.audioDuration,
-                              isPlayingAudio: _controller.isPlayingAudio,
-                              onSeekAudio: (pos) =>
-                                  _controller.audioService.seek(pos),
-                              vocabularies: effectiveVocabs,
-                              onVocabTap: (vocab) async {
-                                final wasPlaying = _controller.isPlayingAudio;
-                                if (wasPlaying) {
-                                  await _controller.audioService.pauseAudio();
-                                }
-                                await VocabDetailSheet.show(
-                                  context,
-                                  vocab: vocab,
-                                  isLearned: _controller.learnedVocabIds.contains(vocab.id),
-                                  onMarkLearned: () =>
-                                      _controller.markVocabLearned(vocab.id),
-                                  onShowToast: _showToast,
-                                  onInspectVocab: _controller.inspectVocabularyDetail,
-                                );
-                                if (wasPlaying) {
-                                  await _controller.audioService.resumeAudio();
-                                }
-                              },
-                            );
-                          },
-                        ),
-
-                        const SizedBox(height: 12),
-
-                        // D. 3D Squishy Navigation Bottom Bar (Tập trung điều hướng chuyển trang cho bé)
-                        StoryPlayerBottomBar(
+            body: SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxWidth: Responsive.kMaxContentWidth,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        // 1. Thanh Header trên cùng (~62px): "< Thư viện" | Tên truyện + chấm trang "1/5" | "Nhân vật"
+                        StoryHeaderBar(
+                          title: widget.story.title,
                           currentPageIndex: _controller.currentPageIndex,
                           totalPages: pages.length,
-                          onPrevPage: () => _controller.changePage(
-                            _controller.currentPageIndex - 1,
-                            pages,
-                          ),
-                          onNextPage: () => _controller.changePage(
-                            _controller.currentPageIndex + 1,
-                            pages,
-                          ),
-                          onPageSelect: (idx) => _controller.changePage(
-                            idx,
-                            pages,
-                          ),
-                          onFinishStory: () {
-                            _controller.completeReadingSession();
-                            StoryFinishedDialog.show(
-                              context,
-                              storyTitle: widget.story.title,
-                              onOpenQuizReward: _openQuizRewardScreen,
-                            );
-                          },
-                        ),
-                      ] else if (_controller.activeTab ==
-                          StoryPlayerTab.vocabulary) ...[
-                        // Tab Từ Vựng
-                        StoryVocabularyTab(
-                          vocabList: vocabList,
-                          learnedVocabIds: _controller.learnedVocabIds,
-                          isLoading: _controller.isLoadingVocabularies,
-                          storyTitle: widget.story.title,
-                          onVocabTap: (vocab) => VocabDetailSheet.show(
+                          onPageDotTap: (index) =>
+                              _controller.changePage(index, pages),
+                          showEnglish: _controller.showEnglish,
+                          onToggleEnglish: _controller.toggleEnglish,
+                          onReportTap: () => ContentReportDialog.show(
                             context,
-                            vocab: vocab,
-                            isLearned: _controller.learnedVocabIds.contains(
-                              vocab.id,
-                            ),
-                            onMarkLearned: () =>
-                                _controller.markVocabLearned(vocab.id),
+                            storyId: widget.story.id,
+                            token: widget.appState.authToken,
                             onShowToast: _showToast,
-                            onInspectVocab: _controller.inspectVocabularyDetail,
                           ),
-                          onBackToReader: () =>
-                              _controller.setActiveTab(StoryPlayerTab.reader),
-                          onGoToQuiz: () =>
-                              _controller.setActiveTab(StoryPlayerTab.quiz),
+                          onBackPressed: () => Navigator.of(context).pop(),
+                          showRolesButton: true,
+                          onRolesTap: () => RoleAssignmentSheet.show(
+                            context,
+                            appState: widget.appState,
+                            story: widget.story,
+                            storyRoles: _controller.storyRoles,
+                            storyMappings: _controller.storyMappings,
+                            onShowToast: _showToast,
+                            onRolesChanged: () {
+                              _controller.isOriginalTemplate = false;
+                              _controller.refreshAllPagesAfterRoleChange();
+                              setState(() {});
+                            },
+                          ),
                         ),
-                      ] else if (_controller.activeTab ==
-                          StoryPlayerTab.quiz) ...[
-                        // Tab Đố Vui Nhận Sao
-                        StoryQuizTab(
-                          quizList: _controller.storyQuizzes,
-                          currentQuizIndex: _controller.currentTabQuizIndex,
-                          selectedOption: _controller.selectedTabQuizOption,
-                          quizChecked: _controller.tabQuizChecked,
-                          quizIsCorrect: _controller.tabQuizIsCorrect,
-                          isLoading: _controller.isLoadingQuizzes,
-                          isSubmitting: _controller.isSubmittingTabQuiz,
-                          earnedStars: _controller.tabQuizStars,
-                          feedbackMessage: _controller.tabQuizFeedback,
-                          onSelectOption: (idx) =>
-                              _controller.selectTabQuizOption(idx),
-                          onCheckAnswer: _controller.checkTabQuizAnswer,
-                          onNextQuiz: () =>
-                              _controller.nextTabQuiz(_openQuizRewardScreen),
-                          onBackToReader: () =>
-                              _controller.setActiveTab(StoryPlayerTab.reader),
-                          onOpenRewardScreen: _openQuizRewardScreen,
+
+                        const SizedBox(height: 10),
+
+                        // 2. Playful Mode Tab Bar (Ẩn tạm thời theo yêu cầu, giữ nguyên code dùng lại sau)
+                        if (_showExtraTabs) ...[
+                          StoryTabBar(
+                            activeTab: _controller.activeTab,
+                            onTabChanged: (tab) => _controller.setActiveTab(tab),
+                            vocabCount: vocabList.length,
+                            quizCount: _controller.storyQuizzes.length,
+                          ),
+                          const SizedBox(height: 10),
+                        ],
+
+                        // 3. Khu vực nội dung chính (100% chiều cao còn lại, không cuộn toàn màn hình)
+                        Expanded(
+                          child: _controller.activeTab == StoryPlayerTab.reader
+                              ? Row(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    // CỘT TRÁI - CHỦ THỂ CHÍNH (chiếm 60% chiều rộng, cao 100%): Khung ảnh minh họa trang truyện hiển thị đủ 4 góc
+                                    Expanded(
+                                      flex: 60,
+                                      child: Builder(
+                                        builder: (context) {
+                                          final stageSlots = _controller
+                                              .buildStageSlotItems(currentPage);
+
+                                          final rawImg =
+                                              currentPage?.imageUrl ?? '';
+                                          final effectiveImage = (rawImg
+                                                      .isNotEmpty &&
+                                                  rawImg.toLowerCase() !=
+                                                      'string' &&
+                                                  !rawImg
+                                                      .toLowerCase()
+                                                      .endsWith('/string') &&
+                                                  rawImg.toLowerCase() != 'null')
+                                              ? rawImg
+                                              : ((widget.story.coverUrl
+                                                          .isNotEmpty &&
+                                                      widget.story.coverUrl
+                                                              .toLowerCase() !=
+                                                          'string' &&
+                                                      !widget.story.coverUrl
+                                                          .toLowerCase()
+                                                          .endsWith('/string'))
+                                                  ? widget.story.coverUrl
+                                                  : 'assets/images/Br.png');
+
+                                          return AnimatedSwitcher(
+                                            duration: const Duration(
+                                              milliseconds: 380,
+                                            ),
+                                            switchInCurve: Curves.easeOut,
+                                            switchOutCurve: Curves.easeIn,
+                                            layoutBuilder: (
+                                              currentChild,
+                                              previousChildren,
+                                            ) {
+                                              return Stack(
+                                                fit: StackFit.expand,
+                                                alignment: Alignment.center,
+                                                children: <Widget>[
+                                                  ...previousChildren,
+                                                  if (currentChild != null)
+                                                    currentChild,
+                                                ],
+                                              );
+                                            },
+                                            child: StoryCanvasView(
+                                              key: ValueKey(
+                                                'canvas-page-${currentPage?.id ?? _controller.currentPageIndex}',
+                                              ),
+                                              imageUrl: effectiveImage,
+                                              chapterTitle:
+                                                  currentPage?.chapterTitle ??
+                                                  'Trang ${_controller.currentPageIndex + 1} / ${pages.length}',
+                                              category: widget.story.category,
+                                              subtitleText: '',
+                                              stageSlots: stageSlots,
+                                              heroCharacter:
+                                                  widget.appState.heroCharacter,
+                                            ),
+                                          );
+                                        },
+                                      ),
+                                    ),
+
+                                    // Khoảng cách gap 16px giữa 2 cột
+                                    const SizedBox(width: 16),
+
+                                    // CỘT PHẢI (chiếm 40% chiều rộng, cao 100%, xếp dọc 3 thành phần không tràn màn hình)
+                                    Expanded(
+                                      flex: 40,
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
+                                        children: [
+                                          // Phần 1 (~62% chiều cao cột phải): Khung đọc chữ "Góc Đọc Truyện Của Bé"
+                                          Expanded(
+                                            flex: 62,
+                                            child: Builder(
+                                              builder: (context) {
+                                                final currentPageId =
+                                                    (currentPage?.id ?? '')
+                                                        .toLowerCase();
+                                                final List<VocabularyTemplate>
+                                                combinedVocabs = [
+                                                  ..._controller
+                                                      .pageVocabularies,
+                                                  if (currentPage != null &&
+                                                      currentPage
+                                                          .vocabularies
+                                                          .isNotEmpty)
+                                                    ...currentPage.vocabularies,
+                                                  if (currentPage != null &&
+                                                      currentPage.vocab != null)
+                                                    VocabularyTemplate(
+                                                      id: 'embedded_${currentPage.pageNumber}',
+                                                      storyPageTemplateId:
+                                                          currentPage.id ?? '',
+                                                      word: currentPage
+                                                          .vocab!
+                                                          .word,
+                                                      meaning: currentPage
+                                                          .vocab!
+                                                          .definition,
+                                                    ),
+                                                  ..._controller
+                                                      .allStoryVocabularies
+                                                      .values
+                                                      .where(
+                                                        (v) =>
+                                                            currentPageId
+                                                                .isEmpty ||
+                                                            v.storyPageTemplateId
+                                                                .isEmpty ||
+                                                            v.storyPageTemplateId
+                                                                    .toLowerCase() ==
+                                                                currentPageId,
+                                                      ),
+                                                ];
+                                                final Map<
+                                                  String,
+                                                  VocabularyTemplate
+                                                >
+                                                dedupMap = {};
+                                                for (final v in combinedVocabs) {
+                                                  final key = v.word
+                                                      .trim()
+                                                      .toLowerCase();
+                                                  if (key.isNotEmpty &&
+                                                      !dedupMap.containsKey(
+                                                        key,
+                                                      )) {
+                                                    dedupMap[key] = v;
+                                                  }
+                                                }
+                                                final effectiveVocabs =
+                                                    dedupMap.values.toList();
+
+                                                final rawContent =
+                                                    currentPage?.textContent ??
+                                                    '';
+                                                final effectiveContent =
+                                                    (rawContent.isNotEmpty &&
+                                                        rawContent
+                                                                .toLowerCase() !=
+                                                            'string' &&
+                                                        rawContent
+                                                                .toLowerCase() !=
+                                                            'null')
+                                                    ? rawContent
+                                                    : 'Trang ${_controller.currentPageIndex + 1}: Bé hãy cùng khám phá câu chuyện "${widget.story.title}" thật kỳ diệu nhé!';
+
+                                                return StoryTextCard(
+                                                  textContent: effectiveContent,
+                                                  englishSubtitle: currentPage
+                                                      ?.englishSubtitle,
+                                                  showEnglish:
+                                                      _controller.showEnglish,
+                                                  narratorName:
+                                                      currentPage
+                                                          ?.narratorName ??
+                                                      'Chú Gấu Pô',
+                                                  audioPosition:
+                                                      _controller.audioPosition,
+                                                  audioDuration:
+                                                      _controller.audioDuration,
+                                                  isPlayingAudio: _controller
+                                                      .isPlayingAudio,
+                                                  onSeekAudio: (pos) =>
+                                                      _controller.audioService
+                                                          .seek(pos),
+                                                  vocabularies: effectiveVocabs,
+                                                  learnedVocabIds: {
+                                                    ..._controller.learnedVocabIds,
+                                                    ...widget.appState.learnedVocabIds,
+                                                  },
+                                                  onVocabTap: (vocab) async {
+                                                    final wasPlaying =
+                                                        _controller
+                                                            .isPlayingAudio;
+                                                    if (wasPlaying) {
+                                                      await _controller
+                                                          .audioService
+                                                          .pauseAudio();
+                                                    }
+                                                    if (!context.mounted) return;
+                                                    final isLearned = _controller
+                                                            .learnedVocabIds
+                                                            .contains(vocab.id) ||
+                                                        widget.appState
+                                                            .learnedVocabIds
+                                                            .contains(vocab.id) ||
+                                                        widget.appState
+                                                            .learnedVocabIds
+                                                            .contains(vocab.word.toLowerCase());
+                                                    await VocabDetailSheet.show(
+                                                      context,
+                                                      vocab: vocab,
+                                                      isLearned: isLearned,
+                                                      onMarkLearned: () {
+                                                        _controller.markVocabLearned(vocab.id);
+                                                        widget.appState.markVocabularyLearned(
+                                                          vocab,
+                                                          storyId: widget.story.id,
+                                                          storyTitle: widget.story.title,
+                                                          readingLogId: _controller.activeReadingLogId ??
+                                                              _controller.readingLogId,
+                                                          currentPage: _controller.currentPageIndex + 1,
+                                                          readDurationSeconds: _controller.totalReadTimeSeconds,
+                                                        );
+                                                      },
+                                                      onShowToast: _showToast,
+                                                      onInspectVocab: _controller
+                                                          .inspectVocabularyDetail,
+                                                    );
+                                                    if (wasPlaying) {
+                                                      await _controller
+                                                          .audioService
+                                                          .resumeAudio();
+                                                    }
+                                                  },
+                                                );
+                                              },
+                                            ),
+                                          ),
+
+                                          const SizedBox(height: 10),
+
+                                          // Phần 2 (~18% chiều cao cột phải): Thanh điều khiển Audio thu gọn (1 hàng)
+                                          Expanded(
+                                            flex: 18,
+                                            child: StoryAudioPlayerCard(
+                                              isPlaying:
+                                                  _controller.isPlayingAudio,
+                                              position:
+                                                  _controller.audioPosition,
+                                              duration:
+                                                  _controller.audioDuration,
+                                              onTogglePlay:
+                                                  _controller.toggleAudio,
+                                              onSeek: (pos) => _controller
+                                                  .audioService
+                                                  .seek(pos),
+                                              onRewind5s: () => _controller
+                                                  .audioService
+                                                  .rewind5Seconds(),
+                                              narratorName:
+                                                  currentPage?.narratorName ??
+                                                  'Chú Gấu Pô',
+                                              audioUrl: currentPage
+                                                  ?.audioNarrationUrl,
+                                            ),
+                                          ),
+
+                                          const SizedBox(height: 10),
+
+                                          // Phần 3 (~16% chiều cao cột phải): Cụm nút chuyển trang ghim ở đáy
+                                          Expanded(
+                                            flex: 16,
+                                            child: StoryPlayerBottomBar(
+                                              currentPageIndex:
+                                                  _controller.currentPageIndex,
+                                              totalPages: pages.length,
+                                              onPrevPage: () =>
+                                                  _controller.changePage(
+                                                    _controller
+                                                            .currentPageIndex -
+                                                        1,
+                                                    pages,
+                                                  ),
+                                              onNextPage: () =>
+                                                  _controller.changePage(
+                                                    _controller
+                                                            .currentPageIndex +
+                                                        1,
+                                                    pages,
+                                                  ),
+                                              onPageSelect: (idx) =>
+                                                  _controller.changePage(
+                                                    idx,
+                                                    pages,
+                                                  ),
+                                              onFinishStory: () {
+                                                _controller
+                                                    .completeReadingSession();
+                                                StoryFinishedDialog.show(
+                                                  context,
+                                                  storyTitle:
+                                                      widget.story.title,
+                                                  onOpenQuizReward:
+                                                      _openQuizRewardScreen,
+                                                );
+                                              },
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                )
+                              : SingleChildScrollView(
+                                  controller: _scrollController,
+                                  physics: const BouncingScrollPhysics(),
+                                  child: _controller.activeTab ==
+                                          StoryPlayerTab.vocabulary
+                                      ? StoryVocabularyTab(
+                                          vocabList: vocabList,
+                                          learnedVocabIds: {
+                                            ..._controller.learnedVocabIds,
+                                            ...widget.appState.learnedVocabIds,
+                                          },
+                                          isLoading: _controller
+                                              .isLoadingVocabularies,
+                                          storyTitle: widget.story.title,
+                                          onVocabTap: (vocab) {
+                                            final isLearned = _controller
+                                                    .learnedVocabIds
+                                                    .contains(vocab.id) ||
+                                                widget.appState
+                                                    .learnedVocabIds
+                                                    .contains(vocab.id) ||
+                                                widget.appState
+                                                    .learnedVocabIds
+                                                    .contains(vocab.word.toLowerCase());
+                                            VocabDetailSheet.show(
+                                              context,
+                                              vocab: vocab,
+                                              isLearned: isLearned,
+                                              onMarkLearned: () {
+                                                _controller.markVocabLearned(vocab.id);
+                                                widget.appState.markVocabularyLearned(
+                                                  vocab,
+                                                  storyId: widget.story.id,
+                                                  storyTitle: widget.story.title,
+                                                  readingLogId: _controller.activeReadingLogId ??
+                                                      _controller.readingLogId,
+                                                  currentPage: _controller.currentPageIndex + 1,
+                                                  readDurationSeconds: _controller.totalReadTimeSeconds,
+                                                );
+                                              },
+                                              onShowToast: _showToast,
+                                              onInspectVocab: _controller
+                                                  .inspectVocabularyDetail,
+                                            );
+                                          },
+                                          onBackToReader: () => _controller
+                                              .setActiveTab(
+                                                StoryPlayerTab.reader,
+                                              ),
+                                          onGoToQuiz: () => _controller
+                                              .setActiveTab(
+                                                StoryPlayerTab.quiz,
+                                              ),
+                                        )
+                                      : StoryQuizTab(
+                                          quizList: _controller.storyQuizzes,
+                                          currentQuizIndex: _controller
+                                              .currentTabQuizIndex,
+                                          selectedOption: _controller
+                                              .selectedTabQuizOption,
+                                          quizChecked:
+                                              _controller.tabQuizChecked,
+                                          quizIsCorrect:
+                                              _controller.tabQuizIsCorrect,
+                                          isLoading:
+                                              _controller.isLoadingQuizzes,
+                                          isSubmitting:
+                                              _controller.isSubmittingTabQuiz,
+                                          earnedStars: _controller.tabQuizStars,
+                                          feedbackMessage:
+                                              _controller.tabQuizFeedback,
+                                          onSelectOption: (idx) => _controller
+                                              .selectTabQuizOption(idx),
+                                          onCheckAnswer:
+                                              _controller.checkTabQuizAnswer,
+                                          onNextQuiz: () =>
+                                              _controller.nextTabQuiz(
+                                                _openQuizRewardScreen,
+                                              ),
+                                          onBackToReader: () => _controller
+                                              .setActiveTab(
+                                                StoryPlayerTab.reader,
+                                              ),
+                                          onOpenRewardScreen:
+                                              _openQuizRewardScreen,
+                                        ),
+                                ),
                         ),
                       ],
-
-                      const SizedBox(height: 20),
-                    ],
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-        );
+          );
       },
     ),
   );

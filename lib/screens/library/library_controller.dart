@@ -23,8 +23,25 @@ class LibraryController extends ChangeNotifier {
     return categories;
   }
 
+  /// Kiểm tra truyện hợp lệ hiển thị trong Kho Truyện:
+  /// status = 2 và phụ huynh cho phép (BE sẽ bổ sung sau)
+  static bool isStoryAllowedInLibrary(StoryTemplate t) {
+    if (t.status != 2) return false;
+    // Khi BE bổ sung field parentAllow (hoặc parentAllowed): nếu có thì phải là true.
+    // Nếu BE chưa gửi field này (null), tạm thời cho phép hiển thị để không bị rỗng trước khi BE cập nhật.
+    if (t.parentAllow != null && !t.parentAllow!) return false;
+    return true;
+  }
+
+  int getTotalStories(AppState state) {
+    return state.storyTemplates.where(isStoryAllowedInLibrary).length;
+  }
+
   List<StoryTemplate> getFilteredTemplates(AppState state) {
-    List<StoryTemplate> templates = List.from(state.storyTemplates);
+    // Chỉ lấy truyện có status = 2 và parent allow (BE sẽ bổ sung sau)
+    List<StoryTemplate> templates = state.storyTemplates
+        .where(isStoryAllowedInLibrary)
+        .toList();
 
     if (state.selectedCategory == recommendedCategory) {
       // 1. Lọc theo độ tuổi phù hợp của bé (ẩn nhãn độ tuổi trên UI)

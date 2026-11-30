@@ -137,6 +137,7 @@ class StoryTextCard extends StatefulWidget {
   final bool isPlayingAudio;
   final ValueChanged<Duration>? onSeekAudio;
   final List<VocabularyTemplate> vocabularies;
+  final Set<String> learnedVocabIds;
   final ValueChanged<VocabularyTemplate>? onVocabTap;
 
   const StoryTextCard({
@@ -150,6 +151,7 @@ class StoryTextCard extends StatefulWidget {
     this.isPlayingAudio = false,
     this.onSeekAudio,
     this.vocabularies = const [],
+    this.learnedVocabIds = const {},
     this.onVocabTap,
   });
 
@@ -159,7 +161,7 @@ class StoryTextCard extends StatefulWidget {
 
 class _StoryTextCardState extends State<StoryTextCard>
     with SingleTickerProviderStateMixin {
-  double _fontSizeDelta = 0.0; // -2.0, 0.0, +3.0
+  double _fontSizeDelta = 0.0; // -2.0, 0.0, +2.0, +4.0, +6.0
 
   String? _cachedRawText;
   List<StoryParagraphTokens> _cachedParagraphs = const [];
@@ -301,7 +303,7 @@ class _StoryTextCardState extends State<StoryTextCard>
 
   @override
   Widget build(BuildContext context) {
-    final double baseFontSize = 19.0 + _fontSizeDelta;
+    final double baseFontSize = 20.0 + _fontSizeDelta;
 
     final pos = widget.audioPosition ?? Duration.zero;
     final dur = widget.audioDuration ?? Duration.zero;
@@ -326,13 +328,13 @@ class _StoryTextCardState extends State<StoryTextCard>
     );
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+      padding: const EdgeInsets.fromLTRB(18, 14, 18, 12),
       decoration: BoxDecoration(
         color: AppColors.surfaceContainerLowest,
         borderRadius: BorderRadius.circular(24),
         border: Border.all(
           color: isReadAlongActive
-              ? const Color(0xFFFBBF24) // Glowing amber border when audio is active
+              ? const Color(0xFFFBBF24)
               : AppColors.outline,
           width: isReadAlongActive ? 2.0 : 1.5,
         ),
@@ -347,9 +349,9 @@ class _StoryTextCardState extends State<StoryTextCard>
         ],
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // 1. Header Goc Doc Truyen & Font Zoom Toggle
+          // 1. Header Góc Đọc Truyện Của Bé & 2 nút chỉnh cỡ chữ [A-] [A+]
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -382,8 +384,8 @@ class _StoryTextCardState extends State<StoryTextCard>
                   const Text(
                     'Góc Đọc Truyện Của Bé',
                     style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w800,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w900,
                       color: AppColors.onSurface,
                     ),
                   ),
@@ -395,32 +397,48 @@ class _StoryTextCardState extends State<StoryTextCard>
                   GestureDetector(
                     onTap: () {
                       setState(() {
-                        if (_fontSizeDelta > -2.0) _fontSizeDelta -= 2.0;
+                        if (_fontSizeDelta > -4.0) _fontSizeDelta -= 2.0;
                       });
                     },
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                       decoration: BoxDecoration(
                         color: AppColors.surfaceContainerHigh,
                         borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: AppColors.outline, width: 0.8),
                       ),
-                      child: const Text('A-', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                      child: const Text(
+                        'A-',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 12.5,
+                          color: AppColors.onSurface,
+                        ),
+                      ),
                     ),
                   ),
                   const SizedBox(width: 6),
                   GestureDetector(
                     onTap: () {
                       setState(() {
-                        if (_fontSizeDelta < 4.0) _fontSizeDelta += 2.0;
+                        if (_fontSizeDelta < 8.0) _fontSizeDelta += 2.0;
                       });
                     },
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                       decoration: BoxDecoration(
                         color: AppColors.primaryFixed,
                         borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: const Color(0xFFFCD34D), width: 1.0),
                       ),
-                      child: const Text('A+', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF8A5A00))),
+                      child: const Text(
+                        'A+',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w900,
+                          fontSize: 13,
+                          color: Color(0xFF8A5A00),
+                        ),
+                      ),
                     ),
                   ),
                 ],
@@ -428,161 +446,153 @@ class _StoryTextCardState extends State<StoryTextCard>
             ],
           ),
 
-          // 2. Read-Along Status Pill when Audio is active
-          if (isReadAlongActive) ...[
-            const SizedBox(height: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: const Color(0xFFFEF3C7),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFFFDE68A)),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
+          const SizedBox(height: 10),
+
+          // 2. Vùng văn bản truyện cho phép cuộn nội bộ (internal scroll) với giãn dòng thoáng (1.6) & Karaoke highlight
+          Expanded(
+            child: SingleChildScrollView(
+              physics: const BouncingScrollPhysics(),
+              padding: const EdgeInsets.only(right: 4, bottom: 4),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(
-                    widget.isPlayingAudio ? Icons.volume_up_rounded : Icons.pause_rounded,
-                    size: 14,
-                    color: AppColors.secondary,
-                  ),
-                  const SizedBox(width: 5),
-                  Text(
-                    widget.isPlayingAudio
-                        ? 'Dõi theo giọng đọc • Đang phát'
-                        : 'Dõi theo giọng đọc • Tạm dừng',
-                    style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                      color: Color(0xFFB45309),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
+                  for (int pIdx = 0; pIdx < paragraphs.length; pIdx++) ...[
+                    if (pIdx > 0) const SizedBox(height: 12),
+                    Builder(
+                      builder: (context) {
+                        final segments = _buildSegments(
+                          paragraphs[pIdx].words,
+                          widget.vocabularies,
+                        );
+                        return Text.rich(
+                          TextSpan(
+                            children: segments.map((seg) {
+                              final bool isLastSegment =
+                                  (pIdx == paragraphs.length - 1) &&
+                                  (seg == segments.last);
+                              final bool isHighlightActive = isReadAlongActive &&
+                                  progress >= seg.startPct &&
+                                  (progress < seg.endPct || isLastSegment);
+                              final bool isPast =
+                                  isReadAlongActive && progress >= seg.endPct;
 
-          const SizedBox(height: 12),
-
-          // 3. Main Vietnamese Story Text with Real-Time Word Highlighting & Interactive Vocab
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (int pIdx = 0; pIdx < paragraphs.length; pIdx++) ...[
-                if (pIdx > 0) const SizedBox(height: 12),
-                Builder(
-                  builder: (context) {
-                    final segments = _buildSegments(
-                      paragraphs[pIdx].words,
-                      widget.vocabularies,
-                    );
-                    return Text.rich(
-                      TextSpan(
-                        children: segments.map((seg) {
-                          final bool isLastSegment = (pIdx == paragraphs.length - 1) &&
-                              (seg == segments.last);
-                          final bool isHighlightActive = isReadAlongActive &&
-                              progress >= seg.startPct &&
-                              (progress < seg.endPct || isLastSegment);
-                          final bool isPast = isReadAlongActive && progress >= seg.endPct;
-
-                          // Neu tu nay la tu vung CM: Render highlight nhe nhang, khong icon ruom ra
-                          if (seg.isVocab) {
-                            return TextSpan(
-                              children: [
-                                WidgetSpan(
-                                  alignment: PlaceholderAlignment.baseline,
-                                  baseline: TextBaseline.alphabetic,
-                                  child: GestureDetector(
-                                    behavior: HitTestBehavior.opaque,
-                                    onTap: () {
-                                      if (widget.onVocabTap != null) {
-                                        widget.onVocabTap!(seg.vocab!);
-                                      }
-                                    },
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                                      decoration: BoxDecoration(
-                                        color: isHighlightActive
-                                            ? const Color(0xFFFDE68A)
-                                            : const Color(0xFFFEF3C7).withValues(alpha: 0.75),
-                                        borderRadius: BorderRadius.circular(6),
-                                      ),
-                                      child: Text(
-                                        seg.text,
-                                        style: TextStyle(
-                                          fontSize: baseFontSize,
-                                          height: 1.35,
-                                          fontWeight: FontWeight.w800,
-                                          color: const Color(0xFF92400E),
-                                          decoration: TextDecoration.underline,
-                                          decorationColor: const Color(0xFFD97706).withValues(alpha: 0.6),
-                                          decorationThickness: 1.2,
+                              // Từ vựng quan trọng: hiển thị chữ đen gạch chân rõ nét, sau khi học chuyển sang màu xanh lá
+                              if (seg.isVocab) {
+                                final vocabItem = seg.vocab!;
+                                final isVocabLearned = widget.learnedVocabIds
+                                        .contains(vocabItem.id) ||
+                                    widget.learnedVocabIds.contains(
+                                      vocabItem.id.toLowerCase(),
+                                    ) ||
+                                    widget.learnedVocabIds.contains(
+                                      vocabItem.word.trim().toLowerCase(),
+                                    );
+                                return TextSpan(
+                                  children: [
+                                    WidgetSpan(
+                                      alignment: PlaceholderAlignment.baseline,
+                                      baseline: TextBaseline.alphabetic,
+                                      child: GestureDetector(
+                                        behavior: HitTestBehavior.opaque,
+                                        onTap: () {
+                                          if (widget.onVocabTap != null) {
+                                            widget.onVocabTap!(vocabItem);
+                                          }
+                                        },
+                                        child: Text(
+                                          seg.text,
+                                          style: TextStyle(
+                                            fontSize: baseFontSize,
+                                            height: 1.6,
+                                            fontWeight: FontWeight.w800,
+                                            color: isVocabLearned
+                                                ? const Color(0xFF16A34A)
+                                                : (isHighlightActive
+                                                    ? const Color(0xFF78350F)
+                                                    : (isReadAlongActive && !isPast
+                                                        ? AppColors.onSurface.withValues(alpha: 0.65)
+                                                        : AppColors.onSurface)),
+                                            backgroundColor: isHighlightActive
+                                                ? const Color(0xFFFEF08A)
+                                                : Colors.transparent,
+                                            decoration: TextDecoration.underline,
+                                            decorationColor: isVocabLearned
+                                                ? const Color(0xFF16A34A)
+                                                : (isHighlightActive
+                                                    ? const Color(0xFFB45309)
+                                                    : const Color(0xFFEA580C)),
+                                            decorationThickness: 4.0,
+                                            letterSpacing: 0.2,
+                                          ),
                                         ),
                                       ),
                                     ),
-                                  ),
-                                ),
-                                TextSpan(
-                                  text: seg.trailingSpace,
-                                  style: TextStyle(fontSize: baseFontSize),
-                                ),
-                              ],
-                            );
-                          }
+                                    TextSpan(
+                                      text: seg.trailingSpace,
+                                      style: TextStyle(
+                                        fontSize: baseFontSize,
+                                        height: 1.6,
+                                      ),
+                                    ),
+                                  ],
+                                );
+                              }
 
-                          // Từ ngữ thông thường
-                          TextStyle spanStyle;
-                          if (isHighlightActive) {
-                            spanStyle = TextStyle(
-                              fontSize: baseFontSize,
-                              height: 1.62,
-                              fontWeight: FontWeight.w900,
-                              color: const Color(0xFF78350F),
-                              backgroundColor: const Color(0xFFFEF08A),
-                              letterSpacing: 0.3,
-                            );
-                          } else if (isPast) {
-                            spanStyle = TextStyle(
-                              fontSize: baseFontSize,
-                              height: 1.62,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.onSurface,
-                              letterSpacing: 0.2,
-                            );
-                          } else if (isReadAlongActive) {
-                            spanStyle = TextStyle(
-                              fontSize: baseFontSize,
-                              height: 1.62,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.onSurface.withValues(alpha: 0.58),
-                              letterSpacing: 0.2,
-                            );
-                          } else {
-                            spanStyle = TextStyle(
-                              fontSize: baseFontSize,
-                              height: 1.62,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.onSurface,
-                              letterSpacing: 0.2,
-                            );
-                          }
+                              // Từ ngữ thông thường với hiệu ứng Karaoke highlight
+                              TextStyle spanStyle;
+                              if (isHighlightActive) {
+                                spanStyle = TextStyle(
+                                  fontSize: baseFontSize,
+                                  height: 1.6,
+                                  fontWeight: FontWeight.w900,
+                                  color: const Color(0xFF78350F),
+                                  backgroundColor: const Color(0xFFFEF08A),
+                                  letterSpacing: 0.25,
+                                );
+                              } else if (isPast) {
+                                spanStyle = TextStyle(
+                                  fontSize: baseFontSize,
+                                  height: 1.6,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.onSurface,
+                                  letterSpacing: 0.2,
+                                );
+                              } else if (isReadAlongActive) {
+                                spanStyle = TextStyle(
+                                  fontSize: baseFontSize,
+                                  height: 1.6,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.onSurface
+                                      .withValues(alpha: 0.58),
+                                  letterSpacing: 0.2,
+                                );
+                              } else {
+                                spanStyle = TextStyle(
+                                  fontSize: baseFontSize,
+                                  height: 1.6,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.onSurface,
+                                  letterSpacing: 0.2,
+                                );
+                              }
 
-                          return TextSpan(
-                            text: '${seg.text}${seg.trailingSpace}',
-                            style: spanStyle,
-                          );
-                        }).toList(),
-                      ),
-                    );
-                  },
-                ),
-              ],
-            ],
+                              return TextSpan(
+                                text: '${seg.text}${seg.trailingSpace}',
+                                style: spanStyle,
+                              );
+                            }).toList(),
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                ],
+              ),
+            ),
           ),
 
-          // 4. Linh Vat O Goc Phai Dong Hanh & Nhac Be Doc Tu Vung
-          const SizedBox(height: 16),
+          // 3. Góc dưới bên phải: Nhân vật linh vật nhỏ kèm bong bóng thoại "Bé đừng quên đọc từ vựng nhé!"
+          const SizedBox(height: 6),
           Align(
             alignment: Alignment.centerRight,
             child: _buildMascotReminder(),
@@ -597,7 +607,7 @@ class _StoryTextCardState extends State<StoryTextCard>
     return AnimatedBuilder(
       animation: _mascotFloatAnimation,
       builder: (context, child) {
-        final floatOffset = -5.0 * _mascotFloatAnimation.value;
+        final floatOffset = -4.0 * _mascotFloatAnimation.value;
         return Row(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.end,
@@ -606,8 +616,8 @@ class _StoryTextCardState extends State<StoryTextCard>
             GestureDetector(
               onTap: _triggerMascotJump,
               child: Container(
-                margin: const EdgeInsets.only(bottom: 12, right: 6),
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                margin: const EdgeInsets.only(bottom: 8, right: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
                 decoration: BoxDecoration(
                   gradient: const LinearGradient(
                     colors: [Color(0xFFFFFBEB), Color(0xFFFEF3C7)],
@@ -615,27 +625,27 @@ class _StoryTextCardState extends State<StoryTextCard>
                     end: Alignment.bottomRight,
                   ),
                   borderRadius: const BorderRadius.only(
-                    topLeft: Radius.circular(16),
-                    topRight: Radius.circular(16),
-                    bottomLeft: Radius.circular(16),
+                    topLeft: Radius.circular(14),
+                    topRight: Radius.circular(14),
+                    bottomLeft: Radius.circular(14),
                     bottomRight: Radius.circular(3),
                   ),
                   border: Border.all(
                     color: const Color(0xFFFDE68A),
-                    width: 1.4,
+                    width: 1.2,
                   ),
                   boxShadow: const [
                     BoxShadow(
-                      color: Color(0x14000000),
+                      color: Color(0x12000000),
                       offset: Offset(0, 2),
-                      blurRadius: 6,
+                      blurRadius: 5,
                     ),
                   ],
                 ),
                 child: const Text(
                   'Bé đừng quên đọc từ vựng nhé!',
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: 11.5,
                     fontWeight: FontWeight.w800,
                     color: Color(0xFF92400E),
                     letterSpacing: 0.1,
@@ -648,24 +658,24 @@ class _StoryTextCardState extends State<StoryTextCard>
             GestureDetector(
               onTap: _triggerMascotJump,
               child: Transform.translate(
-                offset: Offset(0, floatOffset + (_isMascotJumping ? -12 : 0)),
+                offset: Offset(0, floatOffset + (_isMascotJumping ? -10 : 0)),
                 child: Container(
-                  width: 58,
-                  height: 58,
+                  width: 46,
+                  height: 46,
                   decoration: const BoxDecoration(
                     shape: BoxShape.circle,
                     boxShadow: [
                       BoxShadow(
                         color: Color(0x12000000),
-                        offset: Offset(0, 3),
-                        blurRadius: 6,
+                        offset: Offset(0, 2),
+                        blurRadius: 5,
                       ),
                     ],
                   ),
                   child: Image.asset(
                     'assets/images/SketchTale_Mascot_Loading.webp',
                     fit: BoxFit.contain,
-                    errorBuilder: (_, __, ___) => Image.asset(
+                    errorBuilder: (_, _, _) => Image.asset(
                       'assets/images/bobby-chinh-dien.webp',
                       fit: BoxFit.contain,
                     ),

@@ -7,6 +7,7 @@ import '../../services/reading_log_service.dart';
 import '../../services/story_audio_service.dart';
 import '../../state/app_state.dart';
 import '../../utils/app_config.dart';
+import '../../widgets/kid_friendly_alert.dart';
 import 'dialogs/quiz_correct_dialog.dart';
 
 /// Controller Quan Ly Logic Cau Do & Diem Thuong (Safe-to-Fail UX)
@@ -50,6 +51,40 @@ class QuizRewardController extends ChangeNotifier {
   StoryQuizTemplate? get currentTemplate {
     if (templates.isNotEmpty && currentQuizIndex < templates.length) {
       return templates[currentQuizIndex];
+    }
+    return null;
+  }
+
+  /// Kiểm tra câu hỏi hiện tại có audio hợp lệ từ backend hay không
+  bool get hasQuestionAudio {
+    final tpl = currentTemplate;
+    final audio = tpl?.questionAudioUrl?.trim();
+    if (audio == null || audio.isEmpty) return false;
+    final lower = audio.toLowerCase();
+    if (lower == 'string' || lower == 'null' || lower.endsWith('/string')) {
+      return false;
+    }
+    return true;
+  }
+
+  /// Đường dẫn hình ảnh minh họa cho câu hỏi (nếu có từ Content Manager)
+  String? get questionPicUrl {
+    final tpl = currentTemplate;
+    final pic = tpl?.questionPicUrl?.trim();
+    if (pic != null && pic.isNotEmpty) {
+      final lower = pic.toLowerCase();
+      if (lower != 'string' && lower != 'null' && !lower.endsWith('/string')) {
+        return tpl!.fullPicUrl;
+      }
+    }
+    if (quizzes.isNotEmpty && currentQuizIndex < quizzes.length) {
+      final clue = quizzes[currentQuizIndex].visualClueUrl.trim();
+      if (clue.isNotEmpty) {
+        final lower = clue.toLowerCase();
+        if (lower != 'string' && lower != 'null' && !lower.endsWith('/string')) {
+          return clue;
+        }
+      }
     }
     return null;
   }
@@ -110,18 +145,22 @@ class QuizRewardController extends ChangeNotifier {
         // Đọc truyện khác: Quay về Thư Viện truyện (màn hình chính)
         Navigator.of(context).popUntil((route) => route.isFirst);
       },
+      onReplayStory: () {
+        // Đóng QuizRewardScreen và trả về true để quay lại trang đầu của truyện
+        Navigator.of(context).pop(true);
+      },
     );
   }
 
   /// Xu ly chon dap an truc tiep theo quy tac "Khong phat khi sai"
   /// Khong khoa o dap an sai; neu be chon lai o sai van cho phep va nhac be.
-  void handleOptionSelection({
+  Future<void> handleOptionSelection({
     required int index,
     required BuildContext context,
     required AppState appState,
     required Story story,
     required String? readingLogId,
-  }) {
+  }) async {
     if (correctSelectedIndex != null) return;
 
     final quiz = getCurrentQuiz(story);
@@ -149,6 +188,27 @@ class QuizRewardController extends ChangeNotifier {
             effectiveLogId = log.id;
             activeReadingLogId = log.id;
             break;
+          }
+        }
+      }
+    }
+
+    // 3. Neu van chua co phien doc hop le, tu dong tao phien doc moi tren backend
+    if (effectiveLogId == null || !AppConfig.isValidUuid(effectiveLogId)) {
+      final storyCandidateId = (story.id.isNotEmpty && AppConfig.isValidUuid(story.id)) ? story.id : '';
+      if (storyCandidateId.isNotEmpty) {
+        try {
+          final started = await ReadingLogService.startReadingSession(
+            generatedStoryId: storyCandidateId,
+            token: appState.authToken,
+          );
+          if (started != null && AppConfig.isValidUuid(started.id)) {
+            effectiveLogId = started.id;
+            activeReadingLogId = started.id;
+          }
+        } catch (e) {
+          if (kDebugMode) {
+            debugPrint('[QuizRewardController] Loi tao reading log tu dong: $e');
           }
         }
       }
@@ -196,6 +256,14 @@ class QuizRewardController extends ChangeNotifier {
               }
             });
           }
+          if (res.isQuizCompleted) {
+            appState.markStoryCompleted(story.id);
+            appState.syncCompletedStoriesFromBackend();
+            final childId = appState.effectiveChildProfileId;
+            if (AppConfig.isValidUuid(childId)) {
+              QuizService.fetchChildQuizHistory(childId!, token: appState.authToken);
+            }
+          }
         }
       });
     } else {
@@ -218,7 +286,11 @@ class QuizRewardController extends ChangeNotifier {
           responseTimeSeconds: questionTimer.elapsed.inSeconds,
           childProfileId: appState.effectiveChildProfileId,
           token: appState.authToken,
-        );
+        ).then((res) {
+          if (res != null) {
+            lastSubmitResult = res;
+          }
+        });
       }
     }
   }
@@ -244,26 +316,10 @@ class QuizRewardController extends ChangeNotifier {
     } else {
       // Fallback thông báo nếu chưa có file âm thanh
       final quiz = getCurrentQuiz(story);
-      ScaffoldMessenger.of(context).hideCurrentSnackBar();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Row(
-            children: [
-              const Icon(Icons.record_voice_over_rounded, color: Colors.white, size: 20),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Chú Gấu Pô đọc: "${quiz.questionText}"',
-                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
-                ),
-              ),
-            ],
-          ),
-          backgroundColor: const Color(0xFF0284C7),
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          duration: const Duration(seconds: 2),
-        ),
+      KidFriendlyAlert.showToast(
+        context,
+        message: 'Chú Gấu Pô đọc: "${quiz.questionText}"',
+        type: KidAlertType.info,
       );
     }
   }

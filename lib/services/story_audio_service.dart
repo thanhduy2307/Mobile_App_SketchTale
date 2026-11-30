@@ -1,13 +1,21 @@
 import 'dart:async';
+import 'dart:typed_data';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 import '../utils/app_config.dart';
 
 /// Service managing narration and background music playback in StoryPlayer.
-/// Gracefully handles network latency, 404 fallbacks, and test environments.
+/// Gracefully handles network latency, in-memory byte caching for reliable Android playback,
+/// 404 fallbacks, and test environments.
 class StoryAudioService {
+  static final Map<String, Uint8List> _audioBytesCache = {};
+  static final Map<String, Future<Uint8List?>> _inFlightDownloads = {};
+
   AudioPlayer? _player;
   bool _isInitialized = false;
+  PlayerState _playerState = PlayerState.stopped;
+  int _activePlayToken = 0;
 
   Duration _currentPosition = Duration.zero;
   Duration _totalDuration = Duration.zero;
@@ -33,8 +41,25 @@ class StoryAudioService {
     if (_isInitialized) return;
     try {
       _player = AudioPlayer();
+      _player!.setReleaseMode(ReleaseMode.stop);
+      _player!.setVolume(1.0);
+      _player!.setAudioContext(
+        AudioContext(
+          android: const AudioContextAndroid(
+            isSpeakerphoneOn: false,
+            stayAwake: true,
+            contentType: AndroidContentType.music,
+            usageType: AndroidUsageType.media,
+            audioFocus: AndroidAudioFocus.gain,
+          ),
+          iOS: AudioContextIOS(
+            category: AVAudioSessionCategory.playback,
+          ),
+        ),
+      );
 
       _player!.onPositionChanged.listen((pos) {
+        if (_playerState == PlayerState.stopped) return;
         _currentPosition = pos;
         if (!_positionController.isClosed) {
           _positionController.add(pos);
@@ -42,20 +67,27 @@ class StoryAudioService {
       });
 
       _player!.onDurationChanged.listen((dur) {
-        _totalDuration = dur;
-        if (!_durationController.isClosed) {
-          _durationController.add(dur);
+        if (dur > Duration.zero) {
+          _totalDuration = dur;
+          if (!_durationController.isClosed) {
+            _durationController.add(dur);
+          }
         }
       });
 
       _player!.onPlayerStateChanged.listen((state) {
-        _isPlaying = state == PlayerState.playing;
-        if (!_stateController.isClosed) {
-          _stateController.add(_isPlaying);
+        _playerState = state;
+        final playingNow = state == PlayerState.playing;
+        if (_isPlaying != playingNow) {
+          _isPlaying = playingNow;
+          if (!_stateController.isClosed) {
+            _stateController.add(_isPlaying);
+          }
         }
       });
 
       _player!.onPlayerComplete.listen((_) {
+        _playerState = PlayerState.completed;
         _isPlaying = false;
         _currentPosition = Duration.zero;
         if (!_stateController.isClosed) {
@@ -77,9 +109,90 @@ class StoryAudioService {
     }
   }
 
-  /// Plays narration audio from URL, falling back to rich Cloudinary narration if needed.
+  /// Tải trước byte âm thanh từ URL vào bộ nhớ RAM để phát tức thì không phụ thuộc MediaHTTPConnection của máy ảo Android
+  Future<Uint8List?> _fetchAudioBytes(String url) async {
+    if (!url.startsWith('http://') && !url.startsWith('https://')) return null;
+    final cached = _audioBytesCache[url];
+    if (cached != null && cached.isNotEmpty) return cached;
+
+    final future = _inFlightDownloads.putIfAbsent(url, () async {
+      try {
+        final response = await http
+            .get(Uri.parse(url))
+            .timeout(const Duration(seconds: 12));
+        if (response.statusCode >= 200 &&
+            response.statusCode < 300 &&
+            response.bodyBytes.isNotEmpty) {
+          _audioBytesCache[url] = response.bodyBytes;
+          return response.bodyBytes;
+        }
+      } catch (e) {
+        if (kDebugMode) {
+          debugPrint('[StoryAudioService] HTTP download audio error ($url): $e');
+        }
+      }
+      return null;
+    });
+
+    try {
+      return await future;
+    } finally {
+      _inFlightDownloads.remove(url);
+    }
+  }
+
+  /// Tải trước ngầm audio của trang vào RAM
+  Future<void> precacheAudio(
+    String? rawUrl, {
+    int pageNumber = 1,
+    String storyTitle = '',
+  }) async {
+    final url = AppConfig.resolveAudioUrl(
+      rawUrl,
+      pageNumber: pageNumber,
+      storyTitle: storyTitle,
+    );
+    if (url.startsWith('http://') || url.startsWith('https://')) {
+      await _fetchAudioBytes(url);
+    }
+  }
+
+  Future<bool> _playResolvedUrl(String url, int playToken) async {
+    if (_player == null) return false;
+    if (url.startsWith('assets/')) {
+      await _player!.setVolume(1.0);
+      await _player!.play(AssetSource(url.replaceFirst('assets/', '')));
+      return true;
+    }
+
+    // 1. Ưu tiên tải bytes qua Dart HTTP và phát bằng BytesSource (ổn định tuyệt đối trên Android Emulator & thiết bị thật)
+    if (!kIsWeb) {
+      final bytes = await _fetchAudioBytes(url);
+      if (playToken != _activePlayToken) return false;
+      if (bytes != null && bytes.isNotEmpty) {
+        try {
+          await _player!.setVolume(1.0);
+          await _player!.play(BytesSource(bytes, mimeType: 'audio/mpeg'));
+          return true;
+        } catch (e) {
+          if (kDebugMode) {
+            debugPrint('[StoryAudioService] BytesSource failed, trying UrlSource: $e');
+          }
+        }
+      }
+    }
+
+    // 2. Dự phòng phát trực tiếp qua UrlSource
+    if (playToken != _activePlayToken) return false;
+    await _player!.setVolume(1.0);
+    await _player!.play(UrlSource(url));
+    return true;
+  }
+
+  /// Plays narration audio from URL, falling back to rich Cloudinary narration or local asset if needed.
   Future<bool> playAudio(String? rawUrl, {int pageNumber = 1, String storyTitle = ''}) async {
     initialize();
+    final playToken = ++_activePlayToken;
     final url = AppConfig.resolveAudioUrl(rawUrl, pageNumber: pageNumber, storyTitle: storyTitle);
     _currentUrl = url;
 
@@ -94,50 +207,99 @@ class StoryAudioService {
 
     try {
       await _player!.stop();
-      _currentPosition = Duration.zero;
-      if (!_positionController.isClosed) {
-        _positionController.add(Duration.zero);
-      }
-      if (url.startsWith('assets/')) {
-        await _player!.play(AssetSource(url.replaceFirst('assets/', '')));
-      } else {
-        await _player!.play(UrlSource(url));
-      }
-      _isPlaying = true;
+    } catch (_) {}
+    _playerState = PlayerState.stopped;
+    _currentPosition = Duration.zero;
+    if (!_positionController.isClosed) {
+      _positionController.add(Duration.zero);
+    }
+
+    // Báo trạng thái đang phát ngay để giao diện phản hồi tức thì khi bé bấm "Nghe Kể"
+    _isPlaying = true;
+    if (!_stateController.isClosed) {
       _stateController.add(true);
-      return true;
+    }
+
+    try {
+      final ok = await _playResolvedUrl(url, playToken);
+      if (playToken != _activePlayToken) return false;
+      if (ok) {
+        _playerState = PlayerState.playing;
+        _isPlaying = true;
+        if (!_stateController.isClosed) {
+          _stateController.add(true);
+        }
+        return true;
+      }
     } catch (e) {
       if (kDebugMode) {
         debugPrint('[StoryAudioService] Error playing $url: $e. Retrying fallback...');
       }
-      // If server URL 404s, fallback to Cloudinary narration URL
-      final fallbackUrl = AppConfig.fallbackAudioUrlForPage(pageNumber);
-      if (fallbackUrl != url) {
-        try {
-          await _player!.play(UrlSource(fallbackUrl));
+    }
+
+    if (playToken != _activePlayToken) return false;
+
+    // Dự phòng 1: Cloudinary narration URL
+    final fallbackUrl = AppConfig.fallbackAudioUrlForPage(pageNumber);
+    if (fallbackUrl != url) {
+      try {
+        final ok = await _playResolvedUrl(fallbackUrl, playToken);
+        if (playToken != _activePlayToken) return false;
+        if (ok) {
           _currentUrl = fallbackUrl;
+          _playerState = PlayerState.playing;
           _isPlaying = true;
-          _stateController.add(true);
+          if (!_stateController.isClosed) {
+            _stateController.add(true);
+          }
           return true;
-        } catch (_) {}
+        }
+      } catch (_) {}
+    }
+
+    // Dự phòng 2: Local asset audio có sẵn trong gói ứng dụng
+    try {
+      if (playToken != _activePlayToken) return false;
+      const localAsset = 'audio/bombinsound-upbeat-advertising-version-7-only-time-626842.mp3';
+      await _player!.setVolume(1.0);
+      await _player!.play(AssetSource(localAsset));
+      _currentUrl = 'assets/$localAsset';
+      _playerState = PlayerState.playing;
+      _isPlaying = true;
+      if (!_stateController.isClosed) {
+        _stateController.add(true);
       }
+      return true;
+    } catch (_) {}
+
+    _isPlaying = false;
+    if (!_stateController.isClosed) {
+      _stateController.add(false);
     }
     return false;
   }
 
   Future<void> pauseAudio() async {
+    _activePlayToken++;
     try {
       await _player?.pause();
     } catch (_) {}
+    _playerState = PlayerState.paused;
     _isPlaying = false;
-    _stateController.add(false);
+    if (!_stateController.isClosed) {
+      _stateController.add(false);
+    }
   }
 
   Future<void> resumeAudio() async {
     try {
+      await _player?.setVolume(1.0);
       await _player?.resume();
+      _playerState = PlayerState.playing;
       _isPlaying = true;
-      _stateController.add(true);
+      if (!_stateController.isClosed) {
+        _stateController.add(true);
+      }
     } catch (_) {
       if (_currentUrl != null) {
         await playAudio(_currentUrl);
@@ -149,7 +311,15 @@ class StoryAudioService {
     if (_isPlaying) {
       await pauseAudio();
     } else {
-      if (_player != null && _currentUrl != null && _currentPosition > Duration.zero) {
+      final targetUrl = AppConfig.resolveAudioUrl(
+        rawUrl,
+        pageNumber: pageNumber,
+        storyTitle: storyTitle,
+      );
+      if (_player != null &&
+          _playerState == PlayerState.paused &&
+          _currentUrl == targetUrl &&
+          _currentPosition > Duration.zero) {
         await resumeAudio();
       } else {
         await playAudio(rawUrl, pageNumber: pageNumber, storyTitle: storyTitle);
@@ -159,7 +329,9 @@ class StoryAudioService {
 
   Future<void> seek(Duration position) async {
     _currentPosition = position;
-    _positionController.add(position);
+    if (!_positionController.isClosed) {
+      _positionController.add(position);
+    }
     try {
       await _player?.seek(position);
     } catch (_) {}
@@ -172,16 +344,23 @@ class StoryAudioService {
   }
 
   Future<void> stop() async {
+    _activePlayToken++;
+    _playerState = PlayerState.stopped;
+    _isPlaying = false;
+    _currentPosition = Duration.zero;
+    if (!_stateController.isClosed) {
+      _stateController.add(false);
+    }
+    if (!_positionController.isClosed) {
+      _positionController.add(Duration.zero);
+    }
     try {
       await _player?.stop();
     } catch (_) {}
-    _isPlaying = false;
-    _currentPosition = Duration.zero;
-    _stateController.add(false);
-    _positionController.add(Duration.zero);
   }
 
   void dispose() {
+    _activePlayToken++;
     try {
       _player?.dispose();
     } catch (_) {}

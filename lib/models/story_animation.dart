@@ -97,6 +97,9 @@ class StoryAnimationKeyframe {
 class StoryAnimationClip {
   final String id;
   final String targetId;
+  final String? targetRoleId;
+  final double? anchorPosX;
+  final double? anchorPosY;
   final String kind; // 'preset' | 'keyframes' | 'path'
   final String? preset; // 'appear' | 'move' | 'jump' | 'spin' | 'walk'
   final double startMs;
@@ -109,6 +112,9 @@ class StoryAnimationClip {
   const StoryAnimationClip({
     required this.id,
     required this.targetId,
+    this.targetRoleId,
+    this.anchorPosX,
+    this.anchorPosY,
     this.kind = 'preset',
     this.preset,
     this.startMs = 0.0,
@@ -119,6 +125,66 @@ class StoryAnimationClip {
     this.points = const [],
   });
 
+  StoryAnimationClip copyWith({
+    String? id,
+    String? targetId,
+    String? targetRoleId,
+    double? anchorPosX,
+    double? anchorPosY,
+    String? kind,
+    String? preset,
+    double? startMs,
+    double? durationMs,
+    String? easing,
+    double? distance,
+    List<StoryAnimationKeyframe>? keyframes,
+    List<StoryAnimationPoint>? points,
+  }) {
+    return StoryAnimationClip(
+      id: id ?? this.id,
+      targetId: targetId ?? this.targetId,
+      targetRoleId: targetRoleId ?? this.targetRoleId,
+      anchorPosX: anchorPosX ?? this.anchorPosX,
+      anchorPosY: anchorPosY ?? this.anchorPosY,
+      kind: kind ?? this.kind,
+      preset: preset ?? this.preset,
+      startMs: startMs ?? this.startMs,
+      durationMs: durationMs ?? this.durationMs,
+      easing: easing ?? this.easing,
+      distance: distance ?? this.distance,
+      keyframes: keyframes ?? this.keyframes,
+      points: points ?? this.points,
+    );
+  }
+
+  /// Trích xuất tọa độ xuất phát `(x, y)` của clip (từ slot gốc trong compositionJson, hoặc điểm đầu của path/keyframes)
+  StoryAnimationPoint? get initialAnchorPoint {
+    if (anchorPosX != null &&
+        anchorPosY != null &&
+        anchorPosX!.isFinite &&
+        anchorPosY!.isFinite) {
+      return StoryAnimationPoint(x: anchorPosX!, y: anchorPosY!);
+    }
+    if (kind == 'path' && points.isNotEmpty) {
+      return points.first;
+    }
+    if (kind == 'keyframes' && keyframes.isNotEmpty) {
+      final sorted = List<StoryAnimationKeyframe>.from(keyframes)
+        ..sort((a, b) => a.timeMs.compareTo(b.timeMs));
+      double? kx;
+      double? ky;
+      for (final kf in sorted) {
+        if (kx == null && kf.x != null && kf.x!.isFinite) kx = kf.x;
+        if (ky == null && kf.y != null && kf.y!.isFinite) ky = kf.y;
+        if (kx != null && ky != null) break;
+      }
+      if (kx != null && ky != null) {
+        return StoryAnimationPoint(x: kx, y: ky);
+      }
+    }
+    return null;
+  }
+
   factory StoryAnimationClip.fromJson(Map<String, dynamic> json) {
     double parseNum(dynamic value, double fallback) {
       if (value is num) return value.toDouble();
@@ -126,15 +192,23 @@ class StoryAnimationClip {
       return fallback;
     }
 
-    final params = json['params'];
-    double distance = 12.0;
-    if (params is Map && params['distance'] != null) {
-      distance = parseNum(params['distance'], 12.0);
-    } else if (json['distance'] != null) {
-      distance = parseNum(json['distance'], 12.0);
+    double? parseNullableNum(dynamic value) {
+      if (value is num) return value.toDouble();
+      if (value != null) return double.tryParse(value.toString());
+      return null;
     }
 
-    final rawKeyframes = json['keyframes'];
+    final params = json['params'] ?? json['Params'];
+    double distance = 12.0;
+    if (params is Map && (params['distance'] ?? params['Distance']) != null) {
+      distance = parseNum(params['distance'] ?? params['Distance'], 12.0);
+    } else if ((json['distance'] ?? json['Distance']) != null) {
+      distance = parseNum(json['distance'] ?? json['Distance'], 12.0);
+    }
+
+    final rawKeyframes = json['keyframes'] ??
+        json['Keyframes'] ??
+        (params is Map ? (params['keyframes'] ?? params['Keyframes']) : null);
     final parsedKeyframes = rawKeyframes is List
         ? rawKeyframes
             .whereType<Map>()
@@ -142,22 +216,101 @@ class StoryAnimationClip {
             .toList()
         : const <StoryAnimationKeyframe>[];
 
-    final rawPoints = json['points'];
+    final rawPoints = json['points'] ??
+        json['Points'] ??
+        json['path'] ??
+        json['Path'] ??
+        json['waypoints'] ??
+        json['Waypoints'] ??
+        (params is Map
+            ? (params['points'] ??
+                params['Points'] ??
+                params['path'] ??
+                params['Path'] ??
+                params['waypoints'])
+            : null);
     final parsedPoints = rawPoints is List
         ? rawPoints
             .whereType<Map>()
             .map((p) => StoryAnimationPoint.fromJson(Map<String, dynamic>.from(p)))
             .toList()
-        : const <StoryAnimationPoint>[];
+        : <StoryAnimationPoint>[];
+
+    // Hỗ trợ trường hợp clip trong compositionJson dùng fromX/fromY -> toX/toY (hoặc startX/endX)
+    if (parsedPoints.isEmpty) {
+      final rawToX = json['toX'] ??
+          json['endX'] ??
+          json['targetX'] ??
+          (params is Map ? (params['toX'] ?? params['endX'] ?? params['targetX']) : null);
+      final rawToY = json['toY'] ??
+          json['endY'] ??
+          json['targetY'] ??
+          (params is Map ? (params['toY'] ?? params['endY'] ?? params['targetY']) : null);
+      if (rawToX != null && rawToY != null) {
+        final rawFromX = json['fromX'] ??
+            json['startX'] ??
+            (params is Map ? (params['fromX'] ?? params['startX']) : null);
+        final rawFromY = json['fromY'] ??
+            json['startY'] ??
+            (params is Map ? (params['fromY'] ?? params['startY']) : null);
+        if (rawFromX != null && rawFromY != null) {
+          parsedPoints.add(
+            StoryAnimationPoint(
+              x: parseNum(rawFromX, 50.0),
+              y: parseNum(rawFromY, 50.0),
+            ),
+          );
+        }
+        parsedPoints.add(
+          StoryAnimationPoint(
+            x: parseNum(rawToX, 50.0),
+            y: parseNum(rawToY, 50.0),
+          ),
+        );
+      }
+    }
+
+    String resolvedKind =
+        (json['kind'] ?? json['Kind'] ?? json['type'] ?? json['Type'] ?? '')
+            .toString()
+            .trim()
+            .toLowerCase();
+    if (parsedPoints.isNotEmpty) {
+      resolvedKind = 'path';
+    } else if (parsedKeyframes.isNotEmpty) {
+      resolvedKind = 'keyframes';
+    } else if (resolvedKind.isEmpty) {
+      resolvedKind = 'preset';
+    }
+
+    final resolvedTargetId = (json['targetId'] ??
+            json['TargetId'] ??
+            json['slotId'] ??
+            json['SlotId'] ??
+            json['characterSlotId'] ??
+            json['roleId'] ??
+            json['storyRoleTemplateId'] ??
+            '')
+        .toString();
+
+    final rawRoleId = (json['storyRoleTemplateId'] ??
+            json['StoryRoleTemplateId'] ??
+            json['roleId'] ??
+            json['RoleId'])
+        ?.toString()
+        .trim();
 
     return StoryAnimationClip(
-      id: json['id']?.toString() ?? 'clip',
-      targetId: (json['targetId'] ?? json['slotId'] ?? '').toString(),
-      kind: json['kind']?.toString() ?? 'preset',
-      preset: json['preset']?.toString(),
-      startMs: parseNum(json['startMs'], 0.0),
-      durationMs: parseNum(json['durationMs'], 900.0),
-      easing: json['easing']?.toString() ?? 'linear',
+      id: (json['id'] ?? json['Id'] ?? 'clip').toString(),
+      targetId: resolvedTargetId,
+      targetRoleId: (rawRoleId != null && rawRoleId.isNotEmpty) ? rawRoleId : null,
+      anchorPosX: parseNullableNum(json['anchorPosX'] ?? json['posX'] ?? json['PosX']),
+      anchorPosY: parseNullableNum(json['anchorPosY'] ?? json['posY'] ?? json['PosY']),
+      kind: resolvedKind,
+      preset: (json['preset'] ?? json['Preset'])?.toString(),
+      startMs: parseNum(json['startMs'] ?? json['StartMs'] ?? json['delayMs'], 0.0),
+      durationMs: parseNum(json['durationMs'] ?? json['DurationMs'] ?? json['duration'], 900.0),
+      easing: (json['easing'] ?? json['Easing'] ?? 'linear').toString(),
       distance: distance,
       keyframes: parsedKeyframes,
       points: parsedPoints,
@@ -212,50 +365,272 @@ class StoryAnimationClip {
     return result;
   }
 
-  /// Resilient parser supporting `animationClips`, `sequence`, or serialized JSON strings
-  /// so Mobile automatically plays CM timeline animations as soon as Backend exposes them.
+  /// Resilient parser supporting `animationClips`, `sequence`, `slots`, or serialized JSON strings
+  /// so Mobile automatically plays CM timeline animations from `compositionJson`.
   static List<StoryAnimationClip> parsePageClips(Map<String, dynamic> json) {
-    dynamic rawClips = json['animationClips'] ??
-        json['AnimationClips'] ??
-        json['animation_clips'] ??
-        json['animationJson'] ??
-        json['AnimationJson'] ??
-        json['compositionJson'] ??
-        json['CompositionJson'];
+    final collected = <StoryAnimationClip>[];
+    final seenIds = <String>{};
 
-    if (rawClips is String && rawClips.trim().isNotEmpty) {
-      try {
-        rawClips = jsonDecode(rawClips);
-      } catch (_) {}
+    // Lưu thông tin (roleId, posX, posY) của từng slot trong compositionJson theo slotId
+    // để ánh xạ chính xác tuyệt đối với slot thực tế từ API /slots
+    final slotMetaById = <String, ({String? roleId, double? posX, double? posY})>{};
+
+    double? parseNum(dynamic val) {
+      if (val is num) return val.toDouble();
+      if (val != null) return double.tryParse(val.toString());
+      return null;
     }
 
-    if (rawClips is Map) {
-      rawClips = rawClips['animationClips'] ??
-          rawClips['AnimationClips'] ??
-          rawClips['clips'] ??
-          rawClips['sequence'] ??
-          rawClips['Sequence'];
+    void collectSlotMeta(Map<String, dynamic> map) {
+      final innerSlots = map['slots'] ??
+          map['Slots'] ??
+          map['characterSlots'] ??
+          map['CharacterSlots'] ??
+          map['stageSlots'];
+      if (innerSlots is List) {
+        for (var i = 0; i < innerSlots.length; i++) {
+          final s = innerSlots[i];
+          if (s is Map) {
+            final sMap = Map<String, dynamic>.from(s);
+            final slotId = (sMap['id'] ??
+                    sMap['Id'] ??
+                    sMap['slotId'] ??
+                    sMap['storyRoleTemplateId'] ??
+                    'comp-slot-$i')
+                .toString()
+                .trim()
+                .toLowerCase();
+            final roleId = (sMap['storyRoleTemplateId'] ??
+                    sMap['StoryRoleTemplateId'] ??
+                    sMap['roleId'] ??
+                    sMap['RoleId'])
+                ?.toString()
+                .trim();
+            final px = parseNum(sMap['posX'] ?? sMap['PosX'] ?? sMap['x']);
+            final py = parseNum(sMap['posY'] ?? sMap['PosY'] ?? sMap['y']);
+            if (slotId.isNotEmpty) {
+              slotMetaById[slotId] = (
+                roleId: (roleId != null && roleId.isNotEmpty) ? roleId : null,
+                posX: px,
+                posY: py,
+              );
+            }
+          }
+        }
+      }
+
+      // Đọc thêm slotExtensions từ compositionJson (chứa ánh xạ slotId -> assetId: "role-default:<roleId>")
+      final rawSlotExt = map['slotExtensions'] ?? map['SlotExtensions'];
+      if (rawSlotExt is Map) {
+        for (final entry in rawSlotExt.entries) {
+          final slotId = entry.key.toString().trim().toLowerCase();
+          final val = entry.value;
+          if (slotId.isEmpty || val is! Map) continue;
+          final assetId = val['assetId']?.toString().trim() ?? '';
+          if (assetId.startsWith('role-default:')) {
+            final roleId = assetId.substring('role-default:'.length).trim();
+            if (roleId.isNotEmpty) {
+              final existing = slotMetaById[slotId];
+              slotMetaById[slotId] = (
+                roleId: roleId,
+                posX: existing?.posX,
+                posY: existing?.posY,
+              );
+            }
+          }
+        }
+      }
     }
 
-    if (rawClips is List && rawClips.isNotEmpty) {
-      return rawClips
-          .whereType<Map>()
-          .map((item) => StoryAnimationClip.fromJson(Map<String, dynamic>.from(item)))
-          .toList();
+    collectSlotMeta(json);
+    for (final nestedKey in [
+      'compositionJson',
+      'CompositionJson',
+      'animationJson',
+      'AnimationJson',
+    ]) {
+      dynamic nested = json[nestedKey];
+      if (nested is String && nested.trim().isNotEmpty) {
+        try {
+          nested = jsonDecode(nested);
+        } catch (_) {}
+      }
+      if (nested is Map) {
+        collectSlotMeta(Map<String, dynamic>.from(nested));
+      }
     }
 
-    dynamic rawSeq = json['sequence'] ?? json['Sequence'];
-    if (rawSeq is String && rawSeq.trim().isNotEmpty) {
-      try {
-        rawSeq = jsonDecode(rawSeq);
-      } catch (_) {}
+    void addClip(StoryAnimationClip clip) {
+      var enriched = clip;
+      final tid = clip.targetId.trim().toLowerCase();
+      if (tid.isNotEmpty && slotMetaById.containsKey(tid)) {
+        final meta = slotMetaById[tid]!;
+        enriched = clip.copyWith(
+          targetRoleId: clip.targetRoleId ?? meta.roleId,
+          anchorPosX: clip.anchorPosX ?? meta.posX,
+          anchorPosY: clip.anchorPosY ?? meta.posY,
+        );
+      }
+      final key =
+          '${enriched.id}:${enriched.targetId}:${enriched.startMs}:${enriched.kind}';
+      if (seenIds.add(key)) {
+        collected.add(enriched);
+      }
     }
 
-    if (rawSeq is List && rawSeq.isNotEmpty) {
-      return migrateSequenceToClips(rawSeq);
+    void extractFromMap(
+      Map<String, dynamic> map, {
+      String? defaultTargetId,
+      String? defaultRoleId,
+      double? defaultPosX,
+      double? defaultPosY,
+    }) {
+      final directList = map['animationClips'] ??
+          map['AnimationClips'] ??
+          map['animation_clips'] ??
+          map['clips'] ??
+          map['Clips'] ??
+          map['animations'] ??
+          map['Animations'] ??
+          map['timeline'] ??
+          map['Timeline'];
+
+      if (directList is List) {
+        for (final item in directList) {
+          if (item is Map) {
+            final itemMap = Map<String, dynamic>.from(item);
+            if (defaultTargetId != null &&
+                defaultTargetId.isNotEmpty &&
+                (itemMap['targetId'] == null ||
+                    itemMap['targetId'].toString().isEmpty) &&
+                (itemMap['slotId'] == null ||
+                    itemMap['slotId'].toString().isEmpty)) {
+              itemMap['targetId'] = defaultTargetId;
+            }
+            var parsed = StoryAnimationClip.fromJson(itemMap);
+            if (defaultRoleId != null ||
+                defaultPosX != null ||
+                defaultPosY != null) {
+              parsed = parsed.copyWith(
+                targetRoleId: parsed.targetRoleId ?? defaultRoleId,
+                anchorPosX: parsed.anchorPosX ?? defaultPosX,
+                anchorPosY: parsed.anchorPosY ?? defaultPosY,
+              );
+            }
+            addClip(parsed);
+          }
+        }
+      }
+
+      dynamic rawSeq = map['sequence'] ?? map['Sequence'];
+      if (rawSeq is String && rawSeq.trim().isNotEmpty) {
+        try {
+          rawSeq = jsonDecode(rawSeq);
+        } catch (_) {}
+      }
+      if (rawSeq is List && rawSeq.isNotEmpty) {
+        for (final clip in migrateSequenceToClips(rawSeq)) {
+          addClip(
+            clip.copyWith(
+              targetId: (defaultTargetId != null &&
+                      defaultTargetId.isNotEmpty &&
+                      clip.targetId.isEmpty)
+                  ? defaultTargetId
+                  : clip.targetId,
+              targetRoleId: clip.targetRoleId ?? defaultRoleId,
+              anchorPosX: clip.anchorPosX ?? defaultPosX,
+              anchorPosY: clip.anchorPosY ?? defaultPosY,
+            ),
+          );
+        }
+      }
+
+      // Kiểm tra các slot bên trong compositionJson (nếu CM lưu animationClips hoặc path trực tiếp trong từng slot)
+      final innerSlots = map['slots'] ??
+          map['Slots'] ??
+          map['characterSlots'] ??
+          map['CharacterSlots'] ??
+          map['stageSlots'];
+      if (innerSlots is List) {
+        for (var i = 0; i < innerSlots.length; i++) {
+          final s = innerSlots[i];
+          if (s is Map) {
+            final sMap = Map<String, dynamic>.from(s);
+            final slotId = (sMap['id'] ??
+                    sMap['Id'] ??
+                    sMap['slotId'] ??
+                    sMap['storyRoleTemplateId'] ??
+                    'comp-slot-$i')
+                .toString();
+            final roleId = (sMap['storyRoleTemplateId'] ??
+                    sMap['StoryRoleTemplateId'] ??
+                    sMap['roleId'] ??
+                    sMap['RoleId'])
+                ?.toString()
+                .trim();
+            final px = parseNum(sMap['posX'] ?? sMap['PosX'] ?? sMap['x']);
+            final py = parseNum(sMap['posY'] ?? sMap['PosY'] ?? sMap['y']);
+
+            extractFromMap(
+              sMap,
+              defaultTargetId: slotId,
+              defaultRoleId: (roleId != null && roleId.isNotEmpty) ? roleId : null,
+              defaultPosX: px,
+              defaultPosY: py,
+            );
+
+            // Nếu slot có trường path/points hoặc keyframes trực tiếp
+            if ((sMap['path'] is List ||
+                    sMap['points'] is List ||
+                    sMap['keyframes'] is List) &&
+                sMap['animationClips'] == null &&
+                sMap['clips'] == null) {
+              addClip(
+                StoryAnimationClip.fromJson({
+                  ...sMap,
+                  'id': 'slot-direct-clip-$slotId',
+                  'targetId': slotId,
+                }).copyWith(
+                  targetRoleId:
+                      (roleId != null && roleId.isNotEmpty) ? roleId : null,
+                  anchorPosX: px,
+                  anchorPosY: py,
+                ),
+              );
+            }
+          }
+        }
+      }
     }
 
-    return const [];
+    extractFromMap(json);
+
+    for (final nestedKey in [
+      'compositionJson',
+      'CompositionJson',
+      'animationJson',
+      'AnimationJson',
+    ]) {
+      dynamic nested = json[nestedKey];
+      if (nested is String && nested.trim().isNotEmpty) {
+        try {
+          nested = jsonDecode(nested);
+        } catch (_) {}
+      }
+      if (nested is Map) {
+        extractFromMap(Map<String, dynamic>.from(nested));
+      } else if (nested is List) {
+        for (final item in nested) {
+          if (item is Map) {
+            addClip(
+              StoryAnimationClip.fromJson(Map<String, dynamic>.from(item)),
+            );
+          }
+        }
+      }
+    }
+
+    return collected;
   }
 }
 
@@ -275,45 +650,75 @@ class SlotRenderState {
     this.opacity = 1.0,
   });
 
-  /// Computes the exact pixel `Rect` inside a 16:9 `stageSize` matching Web FE
-  /// `StoryPageRenderer.jsx` (`width: 24 * scale %`, `aspect-ratio: 1`, `anchor: center`).
+  /// Computes the exact pixel `Rect` inside `stageSize` by mapping Content Manager Web's
+  /// 16:9 stage coordinate system (`StoryPageRenderer.jsx`, where `.story-preview-stage` is 16:9
+  /// and `.story-preview-background-image` uses `object-fit: cover`) onto the full background
+  /// illustration rendered in Flutter (`BoxFit.fill`).
   Rect computeStageRect(
     Size stageSize, {
     String anchor = 'center',
     double baseWidthPercent = 24.0,
+    double backgroundAspectRatio = 1.5,
+    double cmStageAspectRatio = 16.0 / 9.0,
   }) {
     final safeScale = math.max(0.1, scale);
-    final slotWidth = stageSize.width * (baseWidthPercent / 100.0) * safeScale;
-    final slotHeight = slotWidth;
+    final safeBgAspect = backgroundAspectRatio > 0.1 ? backgroundAspectRatio : 1.5;
+    final safeCmAspect = cmStageAspectRatio > 0.1 ? cmStageAspectRatio : (16.0 / 9.0);
 
-    double anchorDx;
-    double anchorDy;
+    // 1. Kich thuoc slot tren san khau 16:9 cua Content Manager Web:
+    // Tren Web CM, slot co width = baseWidthPercent * scale (% chieu rong stage 16:9)
+    // va aspect-ratio: 1 (hinh vuong), nen chieu cao slot tinh theo % chieu cao stage 16:9 la:
+    // hCmPercent = wCmPercent * (W_cm / H_cm) = wCmPercent * cmStageAspectRatio.
+    final wCmPercent = baseWidthPercent * safeScale;
+    final hCmPercent = wCmPercent * safeCmAspect;
+
+    double leftCmPercent;
+    double topCmPercent;
     switch (anchor) {
       case 'top-left':
-        anchorDx = 0.0;
-        anchorDy = 0.0;
+        leftCmPercent = x;
+        topCmPercent = y;
         break;
       case 'top-right':
-        anchorDx = -slotWidth;
-        anchorDy = 0.0;
+        leftCmPercent = x - wCmPercent;
+        topCmPercent = y;
         break;
       case 'bottom-left':
-        anchorDx = 0.0;
-        anchorDy = -slotHeight;
+        leftCmPercent = x;
+        topCmPercent = y - hCmPercent;
         break;
       case 'bottom-right':
-        anchorDx = -slotWidth;
-        anchorDy = -slotHeight;
+        leftCmPercent = x - wCmPercent;
+        topCmPercent = y - hCmPercent;
         break;
       case 'center':
       default:
-        anchorDx = -slotWidth / 2.0;
-        anchorDy = -slotHeight / 2.0;
+        leftCmPercent = x - wCmPercent / 2.0;
+        topCmPercent = y - hCmPercent / 2.0;
         break;
     }
+    final bottomCmPercent = topCmPercent + hCmPercent;
 
-    final left = (x / 100.0) * stageSize.width + anchorDx;
-    final top = (y / 100.0) * stageSize.height + anchorDy;
+    // 2. Anh xa tu khung 16:9 (object-fit: cover) cua Web CM sang toa do 0..100% tren toan bo buc tranh goc:
+    // Khi anh nen (ti le safeBgAspect, vi du 3:2 = 1.5) hien thi cover trong khung 16:9 (1.7778),
+    // chieu rong anh khop 100% khung 16:9 (rX = 1.0), con chieu cao anh bi cat deu o mep tren/duoi
+    // theo ti so rY = safeBgAspect / safeCmAspect.
+    final double rX = safeBgAspect > safeCmAspect ? (safeCmAspect / safeBgAspect) : 1.0;
+    final double rY = safeBgAspect < safeCmAspect ? (safeBgAspect / safeCmAspect) : 1.0;
+
+    final uLeftPercent = 50.0 + (leftCmPercent - 50.0) * rX;
+    final uWidthPercent = wCmPercent * rX;
+    final vBottomPercent = 50.0 + (bottomCmPercent - 50.0) * rY;
+
+    // 3. Quy doi sang pixel tren StoryCanvasView (giu nhan vat ti le 1:1 khong bi keo gian,
+    // dong thoi neo chan nhan vat vBottomPercent dung vao mat dat/buc dung tren tranh nen).
+    final slotWidth = stageSize.width * (uWidthPercent / 100.0);
+    final slotHeight = slotWidth;
+
+    final left = (uLeftPercent / 100.0) * stageSize.width;
+    final bottom = (vBottomPercent / 100.0) * stageSize.height;
+    final top = bottom - slotHeight;
+
     return Rect.fromLTWH(left, top, slotWidth, slotHeight);
   }
 }
@@ -435,53 +840,209 @@ class StoryAnimationEngine {
     return points.last;
   }
 
+  /// Ánh xạ chính xác từng `targetId` trong `compositionJson` về đúng `slot.id` trên trang:
+  /// 1. Ưu tiên khớp tuyệt đối theo `slot.id` hoặc `slot.storyRoleTemplateId` (hoặc `clip.targetRoleId`).
+  /// 2. Nếu `targetId` là mã tạm từ trình soạn thảo CM Web (không trùng UUID trong bảng `/slots`),
+  ///    đối chiếu tọa độ xuất phát của clip `(anchorPosX/Y, points.first, keyframes.first)` với tọa độ gốc `(posX, posY)`
+  ///    của từng slot trên trang để gắn đúng 100% đường đi cho nhân vật đứng tại vị trí đó (tránh tuyệt đối việc nhân vật A chạy theo đường đi của nhân vật B).
+  static Map<String, String> _resolveTargetIdToSlotIdMap(
+    List<StoryAnimationClip> allClips,
+    List<CharacterSlotTemplate> allPageSlots,
+  ) {
+    final result = <String, String>{};
+    if (allPageSlots.isEmpty) return result;
+
+    final clipsByTid = <String, List<StoryAnimationClip>>{};
+    for (final c in allClips) {
+      final tid = c.targetId.trim().toLowerCase();
+      if (tid.isEmpty || tid == '*') continue;
+      clipsByTid.putIfAbsent(tid, () => []).add(c);
+    }
+
+    final claimedSlotIds = <String>{};
+    final unmappedTids = <String>[];
+
+    // Bước 1: Khớp chính xác theo ID hoặc RoleID
+    for (final entry in clipsByTid.entries) {
+      final tid = entry.key;
+      final tidClips = entry.value;
+      String? matchedSlotId;
+
+      for (final s in allPageSlots) {
+        final sId = s.id.trim().toLowerCase();
+        if (sId == tid || sId.endsWith(tid)) {
+          matchedSlotId = s.id;
+          break;
+        }
+      }
+
+      if (matchedSlotId == null) {
+        for (final s in allPageSlots) {
+          final sRole = s.storyRoleTemplateId?.trim().toLowerCase() ?? '';
+          if (sRole.isEmpty) continue;
+          if (sRole == tid) {
+            matchedSlotId = s.id;
+            break;
+          }
+          for (final c in tidClips) {
+            final cRole = c.targetRoleId?.trim().toLowerCase() ?? '';
+            if (cRole.isNotEmpty && cRole == sRole) {
+              matchedSlotId = s.id;
+              break;
+            }
+          }
+          if (matchedSlotId != null) break;
+        }
+      }
+
+      if (matchedSlotId != null) {
+        result[tid] = matchedSlotId;
+        claimedSlotIds.add(matchedSlotId);
+      } else {
+        unmappedTids.add(tid);
+      }
+    }
+
+    if (unmappedTids.isEmpty) return result;
+
+    // Nếu trang chỉ có đúng 1 slot nhân vật duy nhất
+    if (allPageSlots.length == 1) {
+      for (final tid in unmappedTids) {
+        result[tid] = allPageSlots.first.id;
+      }
+      return result;
+    }
+
+    // Bước 2: Đối chiếu theo khoảng cách Euclid từ điểm bắt đầu của clip tới (posX, posY) của các slot trên trang
+    final candidatePairs = <({String tid, String slotId, double distance})>[];
+    final tidsWithAnchor = <String>{};
+
+    for (final tid in unmappedTids) {
+      StoryAnimationPoint? anchor;
+      for (final c in clipsByTid[tid]!) {
+        anchor = c.initialAnchorPoint;
+        if (anchor != null) break;
+      }
+      if (anchor != null) {
+        tidsWithAnchor.add(tid);
+        for (final s in allPageSlots) {
+          final dx = s.posX - anchor.x;
+          final dy = s.posY - anchor.y;
+          final dist = math.sqrt(dx * dx + dy * dy);
+          candidatePairs.add((tid: tid, slotId: s.id, distance: dist));
+        }
+      }
+    }
+
+    candidatePairs.sort((a, b) => a.distance.compareTo(b.distance));
+
+    final assignedTids = <String>{};
+    // Ưu tiên ghép 1-1 cho các slot chưa bị chiếm
+    for (final pair in candidatePairs) {
+      if (assignedTids.contains(pair.tid)) continue;
+      if (claimedSlotIds.contains(pair.slotId)) continue;
+      result[pair.tid] = pair.slotId;
+      assignedTids.add(pair.tid);
+      claimedSlotIds.add(pair.slotId);
+    }
+    // Nếu vẫn còn tid có tọa độ anchor chưa được ghép (ví dụ tất cả slot đã claimed), ghép vào slot gần nhất
+    for (final pair in candidatePairs) {
+      if (assignedTids.contains(pair.tid)) continue;
+      result[pair.tid] = pair.slotId;
+      assignedTids.add(pair.tid);
+    }
+
+    // Bước 3: Chỉ những clip preset không có tọa độ và khi số lượng unmappedTids bằng đúng số slot trên trang mới ghép theo thứ tự còn trống
+    final remainingNoAnchor = unmappedTids
+        .where((t) => !tidsWithAnchor.contains(t) && !result.containsKey(t))
+        .toList();
+    if (remainingNoAnchor.isNotEmpty &&
+        unmappedTids.length == allPageSlots.length) {
+      final freeSlots = allPageSlots
+          .where((s) => !claimedSlotIds.contains(s.id))
+          .toList();
+      for (var i = 0;
+          i < remainingNoAnchor.length && i < freeSlots.length;
+          i++) {
+        result[remainingNoAnchor[i]] = freeSlots[i].id;
+      }
+    }
+
+    return result;
+  }
+
   /// Evaluates `(x%, y%, scale, rotation, opacity)` for `slot` at `playheadMs`.
   static SlotRenderState evaluateSlotAnimation(
     CharacterSlotTemplate slot,
     List<StoryAnimationClip> clips,
-    double playheadMs,
-  ) {
+    double playheadMs, {
+    int slotIndex = 0,
+    int totalSlots = 1,
+    List<CharacterSlotTemplate> allPageSlots = const [],
+  }) {
     double x = slot.posX;
     double y = slot.posY;
     double scale = slot.scale > 0 ? slot.scale : 1.0;
     double rotation = slot.rotation;
     double opacity = 1.0;
 
-    final allClips = <StoryAnimationClip>[
+    final effectivePageSlots =
+        allPageSlots.isNotEmpty ? allPageSlots : <CharacterSlotTemplate>[slot];
+    final targetToSlotMap = _resolveTargetIdToSlotIdMap(
+      clips,
+      effectivePageSlots,
+    );
+
+    final related = <StoryAnimationClip>[
       ...slot.animationClips,
-      ...clips,
+      ...clips.where((clip) {
+        final tid = clip.targetId.trim().toLowerCase();
+        if (tid == '*' || tid.isEmpty) return true;
+        final mappedSlotId = targetToSlotMap[tid];
+        if (mappedSlotId != null) {
+          return mappedSlotId == slot.id;
+        }
+        return false;
+      }),
     ];
 
-    final related = allClips.where((clip) {
-      if (clip.targetId == '*' || clip.targetId.isEmpty) return true;
-      if (clip.targetId == slot.id) return true;
-      if (slot.storyRoleTemplateId != null &&
-          slot.storyRoleTemplateId!.isNotEmpty &&
-          clip.targetId.toLowerCase() == slot.storyRoleTemplateId!.toLowerCase()) {
-        return true;
+    // Khử trùng lặp nếu cùng 1 clip vừa nằm trong slot.animationClips vừa nằm trong page.animationClips
+    final deduped = <StoryAnimationClip>[];
+    final seenClipKeys = <String>{};
+    for (final c in related) {
+      final key = '${c.id}:${c.startMs}:${c.durationMs}:${c.kind}:${c.preset ?? ""}';
+      if (seenClipKeys.add(key)) {
+        deduped.add(c);
       }
-      return false;
-    }).toList()
-      ..sort((a, b) => a.startMs.compareTo(b.startMs));
+    }
+    deduped.sort((a, b) => a.startMs.compareTo(b.startMs));
 
-    for (final clip in related) {
+    for (final clip in deduped) {
       final start = math.max(0.0, clip.startMs);
       final duration = math.max(1.0, clip.durationMs);
       final local = playheadMs - start;
       if (local < 0) continue;
 
       if (clip.kind == 'keyframes') {
-        x = interpolateKeyframes(clip.keyframes, 'x', local, x);
-        y = interpolateKeyframes(clip.keyframes, 'y', local, y);
-        scale = interpolateKeyframes(clip.keyframes, 'scale', local, scale);
-        rotation = interpolateKeyframes(clip.keyframes, 'rotation', local, rotation);
-        opacity = interpolateKeyframes(clip.keyframes, 'opacity', local, opacity);
+        final clampedLocal = local.clamp(0.0, duration);
+        x = interpolateKeyframes(clip.keyframes, 'x', clampedLocal, x);
+        y = interpolateKeyframes(clip.keyframes, 'y', clampedLocal, y);
+        scale = interpolateKeyframes(clip.keyframes, 'scale', clampedLocal, scale);
+        rotation = interpolateKeyframes(clip.keyframes, 'rotation', clampedLocal, rotation);
+        opacity = interpolateKeyframes(clip.keyframes, 'opacity', clampedLocal, opacity);
         continue;
       }
 
       if (clip.kind == 'path') {
-        final progress = ease(local / duration, clip.easing);
-        final pt = pointOnPath(clip.points, progress);
+        final rawProgress = (local / duration).clamp(0.0, 1.0);
+        final progress = ease(rawProgress, clip.easing);
+        final effectivePoints = clip.points.length == 1
+            ? <StoryAnimationPoint>[
+                StoryAnimationPoint(x: x, y: y),
+                clip.points.first,
+              ]
+            : clip.points;
+        final pt = pointOnPath(effectivePoints, progress);
         if (pt != null) {
           x = pt.x;
           y = pt.y;
@@ -490,7 +1051,8 @@ class StoryAnimationEngine {
       }
 
       if (clip.kind != 'preset') continue;
-      final progress = ease(local / duration, clip.easing);
+      final rawProgress = (local / duration).clamp(0.0, 1.0);
+      final progress = ease(rawProgress, clip.easing);
       final amount = progress.clamp(0.0, 1.0);
       final distance = clip.distance != 0 ? clip.distance : 12.0;
 
@@ -503,16 +1065,24 @@ class StoryAnimationEngine {
           x = (x + amount * distance).clamp(0.0, 100.0);
           break;
         case 'jump':
-          if (local <= duration) {
+          if (local < duration) {
             y -= math.sin(amount * math.pi) * distance;
           }
           break;
         case 'spin':
-          rotation += amount * 360.0;
+          if (local < duration) {
+            rotation += amount * 360.0;
+          }
           break;
         case 'walk':
-          if (local <= duration) {
+          if (local < duration) {
             y -= (math.sin(amount * math.pi * 5.0)).abs() * 4.5;
+          }
+          break;
+        case 'nod':
+          if (local < duration) {
+            rotation += math.sin(amount * math.pi) * 14.0;
+            y += math.sin(amount * math.pi) * 2.5;
           }
           break;
       }
@@ -555,11 +1125,9 @@ class StoryAnimationEngine {
     return List<CharacterSlotTemplate>.from(rawSlots);
   }
 
-  /// Xây dựng clips chuyển động chuẩn 100% theo Content Manager (CM):
-  /// - Nếu page/slot đã có animationClips hoặc sequence từ backend: giữ nguyên tuyệt đối
-  /// - Nếu là story "Sharing Picnic" (như video Content Manager vẽ path quanh bàn ăn): áp dụng đúng đường path vẽ
-  /// - Tuyệt đối KHÔNG tự ý gán hiệu ứng nhún nhảy (walk / jump) khi Content Manager không thiết lập,
-  ///   để nhân vật đứng yên vững vàng, chuẩn xác tại tọa độ (posX, posY) do CM kéo thả.
+  /// Xây dựng clips chuyển động chuẩn 100% theo `compositionJson` của Content Manager (CM):
+  /// - Chỉ lấy đúng các animationClips do CM thiết lập trong `compositionJson` / `slot.animationClips`.
+  /// - Không tự sinh đường đi giả khi trang không có thiết lập chuyển động.
   static List<StoryAnimationClip> buildContextualClipsForSlots({
     required List<CharacterSlotTemplate> slots,
     List<CharacterSlotTemplate> previousSlots = const [],
@@ -568,50 +1136,11 @@ class StoryAnimationEngine {
     String? characterAction,
   }) {
     final clips = <StoryAnimationClip>[];
-
-    for (var index = 0; index < slots.length; index++) {
-      final slot = slots[index];
+    for (final slot in slots) {
       if (slot.animationClips.isNotEmpty) {
         clips.addAll(slot.animationClips);
-        continue;
-      }
-
-      final isSharingPicnic = storyTitle.toLowerCase().contains('sharing') ||
-          storyTitle.toLowerCase().contains('picnic');
-
-      if (isSharingPicnic) {
-        // Tuân thủ chính xác 100% đường vẽ Path mà Content Manager Studio vẽ trên Canvas (video người dùng)
-        const picnicDuration = 12000.0;
-        final pathClip = StoryAnimationClip(
-          id: 'cm-sharing-picnic-path-${slot.id}',
-          targetId: slot.id,
-          kind: 'path',
-          startMs: 0.0,
-          durationMs: picnicDuration,
-          easing: 'ease-in-out',
-          points: const [
-            StoryAnimationPoint(x: 61.5, y: 44.0),
-            StoryAnimationPoint(x: 64.0, y: 36.0),
-            StoryAnimationPoint(x: 68.0, y: 28.0),
-            StoryAnimationPoint(x: 71.0, y: 20.0),
-            StoryAnimationPoint(x: 69.5, y: 15.0),
-            StoryAnimationPoint(x: 64.0, y: 13.0),
-            StoryAnimationPoint(x: 58.0, y: 13.5),
-            StoryAnimationPoint(x: 52.0, y: 15.5),
-            StoryAnimationPoint(x: 46.5, y: 19.0),
-            StoryAnimationPoint(x: 42.0, y: 25.0),
-            StoryAnimationPoint(x: 40.5, y: 33.0),
-            StoryAnimationPoint(x: 41.5, y: 41.0),
-            StoryAnimationPoint(x: 45.0, y: 48.0),
-            StoryAnimationPoint(x: 51.0, y: 52.0),
-            StoryAnimationPoint(x: 57.0, y: 49.0),
-            StoryAnimationPoint(x: 61.5, y: 44.0),
-          ],
-        );
-        clips.add(pathClip);
       }
     }
-
     return clips;
   }
 }

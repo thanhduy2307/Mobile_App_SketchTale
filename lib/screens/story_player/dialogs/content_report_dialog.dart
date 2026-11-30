@@ -3,9 +3,8 @@ import '../../../models/backend_enums.dart';
 import '../../../models/content_report.dart';
 import '../../../services/content_report_service.dart';
 import '../../../theme/app_theme.dart';
-import '../story_player_styles.dart';
 
-/// 🛡️ Dialog Báo Cáo Nội Dung Truyện (Safety Shield)
+/// Hộp thoại Báo Cáo Nội Dung Truyện thân thiện, an toàn cho bé và phụ huynh
 class ContentReportDialog extends StatefulWidget {
   final String storyId;
   final String? token;
@@ -26,6 +25,7 @@ class ContentReportDialog extends StatefulWidget {
   }) {
     return showDialog(
       context: context,
+      barrierDismissible: true,
       builder: (_) => ContentReportDialog(
         storyId: storyId,
         token: token,
@@ -41,8 +41,8 @@ class ContentReportDialog extends StatefulWidget {
 class _ContentReportDialogState extends State<ContentReportDialog> {
   static const _reasons = [
     'Hình ảnh làm bé sợ hãi',
-    'Từ ngữ không phù hợp với lứa tuổi',
-    'Nội dung sai thông tin',
+    'Từ ngữ chưa phù hợp với lứa tuổi',
+    'Nội dung hoặc âm thanh chưa chuẩn',
     'Lý do khác...',
   ];
 
@@ -53,9 +53,22 @@ class _ContentReportDialogState extends State<ContentReportDialog> {
   Widget build(BuildContext context) {
     return Dialog(
       backgroundColor: Colors.transparent,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
       child: Container(
-        padding: const EdgeInsets.all(22),
-        decoration: StoryPlayerStyles.reportDialogDecoration,
+        constraints: const BoxConstraints(maxWidth: 440),
+        padding: const EdgeInsets.fromLTRB(22, 20, 22, 22),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFFFDF8),
+          borderRadius: BorderRadius.circular(30),
+          border: Border.all(color: const Color(0xFFFCD34D), width: 2.5),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x28001050),
+              offset: Offset(0, 10),
+              blurRadius: 26,
+            ),
+          ],
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -63,15 +76,20 @@ class _ContentReportDialogState extends State<ContentReportDialog> {
             Row(
               children: [
                 Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: const BoxDecoration(
-                    color: Color(0xFFFFEBEE),
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFEF3C7),
                     shape: BoxShape.circle,
+                    border: Border.all(
+                      color: const Color(0xFFF59E0B),
+                      width: 1.5,
+                    ),
                   ),
                   child: const Icon(
-                    Icons.shield_rounded,
-                    color: AppColors.error,
-                    size: 28,
+                    Icons.verified_user_rounded,
+                    color: Color(0xFFD97706),
+                    size: 26,
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -80,13 +98,13 @@ class _ContentReportDialogState extends State<ContentReportDialog> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Báo Cáo An Toàn',
+                        'Khiên Bảo Vệ An Toàn',
                         style: AppTypography.headlineSm(
-                          color: AppColors.onSurface,
-                        ),
+                          color: const Color(0xFF92400E),
+                        ).copyWith(fontWeight: FontWeight.w900),
                       ),
                       Text(
-                        'Bảo vệ trải nghiệm đọc cho bé',
+                        'Giúp SketchTale luôn an toàn và thân thiện với bé',
                         style: AppTypography.bodySm(
                           color: AppColors.onSurfaceVariant,
                         ),
@@ -94,33 +112,45 @@ class _ContentReportDialogState extends State<ContentReportDialog> {
                     ],
                   ),
                 ),
+                IconButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(
+                    Icons.close_rounded,
+                    color: AppColors.onSurfaceVariant,
+                  ),
+                ),
               ],
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
             const Text(
-              'Bé hoặc bố mẹ cảm thấy điều gì không ổn ở trang này?',
-              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+              'Bé hoặc Ba Mẹ thấy điều gì chưa ổn ở cuốn truyện này?',
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w800,
+                color: AppColors.onSurface,
+              ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 10),
             for (final reason in _reasons)
               GestureDetector(
                 onTap: () => setState(() => _selectedReason = reason),
-                child: Container(
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 160),
                   margin: const EdgeInsets.only(bottom: 8),
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 10,
+                    horizontal: 14,
+                    vertical: 11,
                   ),
                   decoration: BoxDecoration(
                     color: _selectedReason == reason
-                        ? const Color(0xFFFFEBEE)
-                        : AppColors.surfaceContainerLow,
-                    borderRadius: BorderRadius.circular(14),
+                        ? const Color(0xFFFFFBEB)
+                        : Colors.white,
+                    borderRadius: BorderRadius.circular(16),
                     border: Border.all(
                       color: _selectedReason == reason
-                          ? AppColors.error
-                          : Colors.transparent,
-                      width: 1.5,
+                          ? const Color(0xFFF59E0B)
+                          : const Color(0xFFE2E8F0),
+                      width: _selectedReason == reason ? 2.0 : 1.2,
                     ),
                   ),
                   child: Row(
@@ -130,21 +160,21 @@ class _ContentReportDialogState extends State<ContentReportDialog> {
                             ? Icons.check_circle_rounded
                             : Icons.radio_button_unchecked_rounded,
                         color: _selectedReason == reason
-                            ? AppColors.error
+                            ? const Color(0xFFD97706)
                             : AppColors.onSurfaceVariant,
-                        size: 18,
+                        size: 20,
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 10),
                       Expanded(
                         child: Text(
                           reason,
                           style: TextStyle(
-                            fontSize: 13,
+                            fontSize: 13.5,
                             fontWeight: _selectedReason == reason
-                                ? FontWeight.bold
-                                : FontWeight.normal,
+                                ? FontWeight.w800
+                                : FontWeight.w600,
                             color: _selectedReason == reason
-                                ? AppColors.error
+                                ? const Color(0xFF92400E)
                                 : AppColors.onSurface,
                           ),
                         ),
@@ -153,23 +183,35 @@ class _ContentReportDialogState extends State<ContentReportDialog> {
                   ),
                 ),
               ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
             Row(
               children: [
                 Expanded(
                   child: OutlinedButton(
                     onPressed: () => Navigator.of(context).pop(),
                     style: OutlinedButton.styleFrom(
+                      side: const BorderSide(
+                        color: Color(0xFFFCD34D),
+                        width: 1.8,
+                      ),
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
+                        borderRadius: BorderRadius.circular(9999),
+                      ),
+                      padding: const EdgeInsets.symmetric(vertical: 13),
+                    ),
+                    child: const Text(
+                      'Đóng Lại',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF92400E),
                       ),
                     ),
-                    child: const Text('Hủy'),
                   ),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 12),
                 Expanded(
-                  child: ElevatedButton(
+                  child: Squishy3DButton(
                     onPressed: _isSending
                         ? null
                         : () async {
@@ -184,17 +226,18 @@ class _ContentReportDialogState extends State<ContentReportDialog> {
                             nav.pop();
                             widget.onShowToast(res.message);
                           },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.error,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                    ),
-                    child: Text(
-                      _isSending ? 'Đang gửi...' : 'Gửi Báo Cáo',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
+                    height: 48,
+                    depth: 3.5,
+                    backgroundColor: const Color(0xFFF59E0B),
+                    bevelColor: const Color(0xFFD97706),
+                    child: Center(
+                      child: Text(
+                        _isSending ? 'Đang Gửi...' : 'Gửi Báo Cáo',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w900,
+                        ),
                       ),
                     ),
                   ),
@@ -207,4 +250,3 @@ class _ContentReportDialogState extends State<ContentReportDialog> {
     );
   }
 }
-

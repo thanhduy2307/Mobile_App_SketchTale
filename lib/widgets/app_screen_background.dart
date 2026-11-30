@@ -9,6 +9,7 @@ class AppScreenBackground extends StatelessWidget {
   final bool withOverlay;
   final double overlayAlpha;
   final Alignment alignment;
+  final String assetPath;
 
   const AppScreenBackground({
     super.key,
@@ -16,9 +17,11 @@ class AppScreenBackground extends StatelessWidget {
     this.withOverlay = false,
     this.overlayAlpha = 0.05,
     this.alignment = Alignment.center,
+    this.assetPath = defaultAssetPath,
   });
 
-  static const String assetPath = 'assets/images/main_screen_bg.png';
+  static const String defaultAssetPath = 'assets/images/main_screen_bg.png';
+  static const String homeAssetPath = 'assets/images/bg_home.png';
 
   @override
   Widget build(BuildContext context) {

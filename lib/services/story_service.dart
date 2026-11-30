@@ -614,26 +614,6 @@ class StoryService {
         return a.title.compareTo(b.title);
       });
 
-      if (templates.isEmpty) {
-        final fallbackTheme = themes.isNotEmpty
-            ? themes.first
-            : const EducationTheme(
-                id: 'theme-nature',
-                name: 'Thiên Nhiên',
-                description: 'Bảo vệ thiên nhiên kỳ thú',
-              );
-        final defaultThemes = themes.isNotEmpty ? themes : [fallbackTheme];
-        templates = defaultStoryTemplates.map((t) {
-          return t.copyWith(educationTheme: fallbackTheme);
-        }).toList();
-
-        return StoryDataResult(
-          themes: defaultThemes,
-          templates: templates,
-          isSuccess: true,
-        );
-      }
-
       if (kDebugMode) {
         debugPrint('[StoryService] Loaded ${templates.length} story templates sorted by ageGroup:');
         for (final t in templates) {
@@ -644,24 +624,55 @@ class StoryService {
       return StoryDataResult(
         themes: themes,
         templates: templates,
-        isSuccess: templates.isNotEmpty,
+        isSuccess: true,
       );
     } catch (e) {
       if (kDebugMode) {
         debugPrint('[StoryService] fetchStoriesSortedByAgeGroup error: $e');
       }
-      const fallbackTheme = EducationTheme(
-        id: 'theme-nature',
-        name: 'Thiên Nhiên',
-        description: 'Bảo vệ thiên nhiên kỳ thú',
-      );
       return StoryDataResult(
-        themes: const [fallbackTheme],
-        templates: defaultStoryTemplates.map((t) => t.copyWith(educationTheme: fallbackTheme)).toList(),
-        isSuccess: true,
+        themes: const [],
+        templates: const [],
+        isSuccess: false,
         errorMessage: e.toString(),
       );
     }
+  }
+
+  /// In-memory cache de tranh goi API /slots lap di lap lai lam lag khi doc truyen
+  static final Map<String, List<CharacterSlotTemplate>> _pageSlotsCache = {};
+
+  /// Xoa cache slots (toan bo hoac theo pageId)
+  static void clearPageSlotsCache([String? pageId]) {
+    if (pageId != null) {
+      _pageSlotsCache.remove(pageId);
+    } else {
+      _pageSlotsCache.clear();
+    }
+  }
+
+  /// 1. GET /api/story-pages/{pageId}/slots
+  /// Fetches character slot templates for a specific story page (co cache de tranh giat lag)
+  static Future<List<CharacterSlotTemplate>> fetchPageSlotsCached(
+    String pageId, {
+    String? token,
+    int? pageNumber,
+    String? storyId,
+    String? storyTitle,
+    bool forceRefresh = false,
+  }) async {
+    if (!forceRefresh && _pageSlotsCache.containsKey(pageId)) {
+      return _pageSlotsCache[pageId]!;
+    }
+    final fetched = await fetchPageSlots(
+      pageId,
+      token: token,
+      pageNumber: pageNumber,
+      storyId: storyId,
+      storyTitle: storyTitle,
+    );
+    _pageSlotsCache[pageId] = fetched;
+    return fetched;
   }
 
   /// 1. GET /api/story-pages/{pageId}/slots
@@ -720,137 +731,24 @@ class StoryService {
   }
 
   // ==========================================
-  // STATIC MOCK / DEFAULT FALLBACK HELPERS
+  // STATIC MOCK / DEFAULT FALLBACK HELPERS (DISABLED - USE REAL BACKEND DATA)
   // ==========================================
-  /// Default role templates fallback
   static List<StoryRoleTemplate> getDefaultRolesForStory(
     String storyId, {
     String? storyTitle,
-  }) {
-    return [
-      StoryRoleTemplate(
-        id: '11911ece-1f1e-4134-8c27-978f24623c4a',
-        storyTemplateId: storyId,
-        storyRoleType: StoryRoleType.mainCharacter,
-        roleName: 'Nhân Vật Chính',
-        description: 'Nhân vật chính dũng cảm',
-        allowCustomCharacter: true,
-        requiresParentApproval: false,
-        status: 1,
-      ),
-      StoryRoleTemplate(
-        id: '22911ece-1f1e-4134-8c27-978f24623c4b',
-        storyTemplateId: storyId,
-        storyRoleType: StoryRoleType.companion,
-        roleName: 'Bạn Đồng Hành',
-        description: 'Người bạn đồng hành dễ thương',
-        allowCustomCharacter: true,
-        requiresParentApproval: false,
-        status: 1,
-      ),
-    ];
-  }
+  }) =>
+      const [];
 
-  /// Default slot templates fallback for page
   static List<CharacterSlotTemplate> getDefaultSlotsForPage(
     String pageId, {
     int? pageNumber,
     String? storyId,
     String? storyTitle,
-  }) {
-    if (pageNumber == 3) {
-      return [
-        CharacterSlotTemplate(
-          id: pageId.isNotEmpty ? pageId : 'slot-p3',
-          storyPageId: pageId,
-          storyRoleTemplateId: '11911ece-1f1e-4134-8c27-978f24623c4a',
-          posX: 28.0,
-          posY: 60.0,
-          scale: 1.0,
-        ),
-      ];
-    } else if (pageNumber == 4) {
-      return [
-        CharacterSlotTemplate(
-          id: pageId.isNotEmpty ? pageId : 'slot-p4',
-          storyPageId: pageId,
-          storyRoleTemplateId: '11911ece-1f1e-4134-8c27-978f24623c4a',
-          posX: 68.0,
-          posY: 60.0,
-          scale: 1.0,
-        ),
-      ];
-    }
-    return [
-      CharacterSlotTemplate(
-        id: 'bobby-slot-1',
-        storyPageId: pageId,
-        storyRoleTemplateId: '11911ece-1f1e-4134-8c27-978f24623c4a',
-        posX: 67.0,
-        posY: 60.0,
-        scale: 1.05,
-      ),
-    ];
-  }
+  }) =>
+      const [];
 
-  /// Default pages for a story template fallback
-  static List<StoryTemplatePage> getDefaultPagesForStory(String storyId) {
-    return [
-      StoryTemplatePage(
-        id: 'b9e0a450-f357-48b5-a27d-b31ce11df38d',
-        storyTemplateId: storyId,
-        pageNumber: 1,
-        imageUrl: 'https://res.cloudinary.com/page1.jpg',
-        rawText: 'Bobby bước vào khu vườn kỳ diệu...',
-        slots: getDefaultSlotsForPage('b9e0a450-f357-48b5-a27d-b31ce11df38d', pageNumber: 1, storyId: storyId),
-      ),
-      StoryTemplatePage(
-        id: 'page-2-$storyId',
-        storyTemplateId: storyId,
-        pageNumber: 2,
-        imageUrl: 'https://res.cloudinary.com/page2.jpg',
-        rawText: 'Bobby chăm sóc cho những khóm hoa xinh đẹp...',
-        slots: const [],
-      ),
-      StoryTemplatePage(
-        id: '8151605a-1d43-4d7b-9a51-71abd97f04f0',
-        storyTemplateId: storyId,
-        pageNumber: 3,
-        imageUrl: 'https://res.cloudinary.com/page3.jpg',
-        rawText: 'Bobby cùng bạn nhỏ ngắm nhìn khu vườn rực rỡ...',
-        slots: getDefaultSlotsForPage('8151605a-1d43-4d7b-9a51-71abd97f04f0', pageNumber: 3, storyId: storyId),
-      ),
-      StoryTemplatePage(
-        id: '782a765f-c333-417b-8b41-0addce91ff07',
-        storyTemplateId: storyId,
-        pageNumber: 4,
-        imageUrl: 'https://res.cloudinary.com/page4.jpg',
-        rawText: 'Bobby học được bài học về tình yêu cây cỏ...',
-        slots: getDefaultSlotsForPage('782a765f-c333-417b-8b41-0addce91ff07', pageNumber: 4, storyId: storyId),
-      ),
-      StoryTemplatePage(
-        id: 'page-5-$storyId',
-        storyTemplateId: storyId,
-        pageNumber: 5,
-        imageUrl: 'https://res.cloudinary.com/page5.jpg',
-        rawText: 'Bobby và món quà của khu vườn đong đầy niềm vui...',
-        slots: const [],
-      ),
-    ];
-  }
+  static List<StoryTemplatePage> getDefaultPagesForStory(String storyId) =>
+      const [];
 
-  /// Default story templates list
-  static List<StoryTemplate> get defaultStoryTemplates => [
-        StoryTemplate(
-          id: '21a89526-20b1-471b-bce0-bc23c4fb7418',
-          educationThemeId: 'theme-nature',
-          title: 'Bobby và món quà của khu vườn',
-          description: 'Qua năm trang truyện sinh động, bé học được tình yêu thiên nhiên.',
-          ageGroup: 0,
-          coverImageUrl: 'https://res.cloudinary.com/cover.jpg',
-          totalPageNumbers: 5,
-          status: 2,
-          pages: getDefaultPagesForStory('21a89526-20b1-471b-bce0-bc23c4fb7418'),
-        ),
-      ];
+  static List<StoryTemplate> get defaultStoryTemplates => const [];
 }

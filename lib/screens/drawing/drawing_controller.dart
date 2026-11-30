@@ -509,6 +509,7 @@ class DrawingController extends ChangeNotifier {
           avatar3dUrl: finalImg,
           personality: charTypeName,
           assignedRole: charTypeName,
+          status: CharacterStatus.fromValue(genData.characterStatus),
           isParentApproved: false,
           voicePhrase:
               'Chào bé yêu! Tớ là bạn $finalName, cùng tớ phiêu lưu vào truyện cổ tích nào!',

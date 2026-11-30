@@ -10,6 +10,7 @@ class QuizCorrectDialog extends StatefulWidget {
   final String? starsText;
   final bool isLastQuestion;
   final VoidCallback onNext;
+  final VoidCallback? onReplayStory;
 
   const QuizCorrectDialog({
     super.key,
@@ -18,6 +19,7 @@ class QuizCorrectDialog extends StatefulWidget {
     this.starsText,
     required this.isLastQuestion,
     required this.onNext,
+    this.onReplayStory,
   });
 
   static Future<void> show(
@@ -27,6 +29,7 @@ class QuizCorrectDialog extends StatefulWidget {
     String? starsText,
     required bool isLastQuestion,
     required VoidCallback onNext,
+    VoidCallback? onReplayStory,
   }) {
     return showDialog(
       context: context,
@@ -40,6 +43,12 @@ class QuizCorrectDialog extends StatefulWidget {
           Navigator.of(ctx).pop();
           onNext();
         },
+        onReplayStory: onReplayStory != null
+            ? () {
+                Navigator.of(ctx).pop();
+                onReplayStory();
+              }
+            : null,
       ),
     );
   }
@@ -210,7 +219,12 @@ class _QuizCorrectDialogState extends State<QuizCorrectDialog>
               const SizedBox(height: 8),
               TextButton(
                 onPressed: () {
-                  Navigator.of(context).pop(); // Chỉ đóng dialog, ở lại xem trang
+                  if (widget.onReplayStory != null) {
+                    widget.onReplayStory!();
+                  } else {
+                    Navigator.of(context).pop();
+                    Navigator.of(context).pop(true);
+                  }
                 },
                 child: const Text(
                   'Xem lại truyện vừa đọc',

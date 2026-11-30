@@ -36,20 +36,82 @@ class StoryCanvasView extends StatefulWidget {
 
 class _StoryCanvasViewState extends State<StoryCanvasView> {
   bool _isBackgroundReady = false;
+  double _backgroundAspectRatio = 1.5;
+  ImageStream? _bgStream;
+  ImageStreamListener? _bgListener;
 
   @override
   void initState() {
     super.initState();
     _checkInitialAssetBackground();
+    _resolveBackgroundDimensions();
   }
 
   @override
   void didUpdateWidget(covariant StoryCanvasView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.imageUrl != widget.imageUrl) {
+      _cleanupBgStream();
       _isBackgroundReady = false;
+      _backgroundAspectRatio = 1.5;
       _checkInitialAssetBackground();
+      _resolveBackgroundDimensions();
     }
+  }
+
+  @override
+  void dispose() {
+    _cleanupBgStream();
+    super.dispose();
+  }
+
+  void _cleanupBgStream() {
+    if (_bgStream != null && _bgListener != null) {
+      _bgStream!.removeListener(_bgListener!);
+    }
+    _bgStream = null;
+    _bgListener = null;
+  }
+
+  void _resolveBackgroundDimensions() {
+    final cleanUrl = widget.imageUrl.trim();
+    final isInvalid = cleanUrl.isEmpty ||
+        cleanUrl.toLowerCase() == 'string' ||
+        cleanUrl.toLowerCase().endsWith('/string') ||
+        cleanUrl.toLowerCase() == 'null';
+
+    final ImageProvider provider = isInvalid
+        ? const AssetImage('assets/images/Br.png')
+        : (cleanUrl.startsWith('assets/')
+            ? AssetImage(cleanUrl) as ImageProvider
+            : NetworkImage(cleanUrl));
+
+    final stream = provider.resolve(ImageConfiguration.empty);
+    _bgStream = stream;
+    _bgListener = ImageStreamListener(
+      (ImageInfo info, bool synchronousCall) {
+        final w = info.image.width.toDouble();
+        final h = info.image.height.toDouble();
+        final aspect = (w > 0 && h > 0) ? (w / h) : 1.5;
+        if (mounted) {
+          if ((_backgroundAspectRatio - aspect).abs() > 0.001 ||
+              !_isBackgroundReady) {
+            setState(() {
+              _backgroundAspectRatio = aspect;
+              _isBackgroundReady = true;
+            });
+          }
+        }
+      },
+      onError: (_, _) {
+        if (mounted && !_isBackgroundReady) {
+          setState(() {
+            _isBackgroundReady = true;
+          });
+        }
+      },
+    );
+    stream.addListener(_bgListener!);
   }
 
   void _checkInitialAssetBackground() {
@@ -85,14 +147,14 @@ class _StoryCanvasViewState extends State<StoryCanvasView> {
     if (isInvalid) {
       return Image.asset(
         'assets/images/Br.png',
-        fit: BoxFit.cover,
+        fit: BoxFit.fill,
         errorBuilder: (_, _, _) => _missingBackgroundFallback(),
       );
     }
     if (cleanUrl.startsWith('assets/')) {
       return Image.asset(
         cleanUrl,
-        fit: BoxFit.cover,
+        fit: BoxFit.fill,
         frameBuilder: (context, child, frame, wasSync) {
           if (wasSync || frame != null) {
             _onBackgroundFrameLoaded();
@@ -101,14 +163,14 @@ class _StoryCanvasViewState extends State<StoryCanvasView> {
         },
         errorBuilder: (_, _, _) => Image.asset(
           'assets/images/Br.png',
-          fit: BoxFit.cover,
+          fit: BoxFit.fill,
           errorBuilder: (_, _, _) => _missingBackgroundFallback(),
         ),
       );
     }
     return Image.network(
       cleanUrl,
-      fit: BoxFit.cover,
+      fit: BoxFit.fill,
       loadingBuilder: appImageLoadingBuilder,
       frameBuilder: (context, child, frame, wasSync) {
         if (wasSync || frame != null) {
@@ -118,7 +180,7 @@ class _StoryCanvasViewState extends State<StoryCanvasView> {
       },
       errorBuilder: (_, _, _) => Image.asset(
         'assets/images/Br.png',
-        fit: BoxFit.cover,
+        fit: BoxFit.fill,
         errorBuilder: (_, _, _) => _missingBackgroundFallback(),
       ),
     );
@@ -148,197 +210,73 @@ class _StoryCanvasViewState extends State<StoryCanvasView> {
     final sortedSlots = List<StoryStageSlotItem>.from(widget.stageSlots)
       ..sort((a, b) => a.slot.layer.compareTo(b.slot.layer));
 
-    final rawSub = widget.subtitleText?.trim() ?? '';
-    final effectiveSubtitle = (rawSub.isNotEmpty &&
-            rawSub.toLowerCase() != 'string' &&
-            rawSub.toLowerCase() != 'null')
-        ? rawSub
-        : '';
-    final hasSubtitle = effectiveSubtitle.isNotEmpty;
+    return Container(
+      width: double.infinity,
+      height: double.infinity,
+      decoration: BoxDecoration(
+        color: const Color(0xFFFDF8EE),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(
+          color: AppColors.outline.withValues(alpha: 0.8),
+          width: 1.5,
+        ),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x1E001050),
+            offset: Offset(0, 6),
+            blurRadius: 18,
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(24),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final stageSize = Size(
+              constraints.maxWidth,
+              constraints.maxHeight,
+            );
 
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 860),
-        child: AspectRatio(
-          aspectRatio: 16 / 9,
-          child: Container(
-            decoration: BoxDecoration(
-              color: const Color(0xFF2A2A2A),
-              borderRadius: BorderRadius.circular(20),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0x28000000),
-                  offset: Offset(0, 8),
-                  blurRadius: 20,
+            return Stack(
+              fit: StackFit.expand,
+              children: [
+                // 1. Tranh minh hoa cua trang truyen (sach dep, khong co phu de de len anh)
+                Positioned.fill(child: _buildBackgroundArt()),
+
+                // 2. Character Layer: Chi hien thi khi anh nen da ve xong de khong bi tro lo lung
+                AnimatedOpacity(
+                  opacity: _isBackgroundReady ? 1.0 : 0.0,
+                  duration: const Duration(milliseconds: 350),
+                  curve: Curves.easeOut,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      if (sortedSlots.isNotEmpty)
+                        for (final item in sortedSlots)
+                          _StageSlotActorWidget(
+                            key: ValueKey('cm-slot-${item.slot.id}'),
+                            item: item,
+                            stageSize: stageSize,
+                            backgroundAspectRatio: _backgroundAspectRatio,
+                          )
+                      else if (widget.heroCharacter != null &&
+                          widget.heroCharacter!.avatarAsset.isNotEmpty)
+                        Positioned(
+                          left: stageSize.width * 0.5 - 60,
+                          top: stageSize.height * 0.5 - 60,
+                          width: 120,
+                          height: 120,
+                          child: CharacterCutoutImage(
+                            imageUrl: widget.heroCharacter!.avatarAsset,
+                            fit: BoxFit.contain,
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ],
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(20),
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final stageSize = Size(
-                    constraints.maxWidth,
-                    constraints.maxHeight,
-                  );
-
-                  return Stack(
-                    children: [
-                      // 1. Tranh minh hoa 16:9 goc do Content Manager thiet lap
-                      Positioned.fill(child: _buildBackgroundArt()),
-
-                      // 2. Character Layer: Chi hien thi khi anh nen da ve xong de khong bi tro lo lung
-                      AnimatedOpacity(
-                        opacity: _isBackgroundReady ? 1.0 : 0.0,
-                        duration: const Duration(milliseconds: 350),
-                        curve: Curves.easeOut,
-                        child: Stack(
-                          children: [
-                            if (sortedSlots.isNotEmpty)
-                              for (final item in sortedSlots)
-                                _StageSlotActorWidget(
-                                  key: ValueKey('cm-slot-${item.slot.id}'),
-                                  item: item,
-                                  stageSize: stageSize,
-                                )
-                            else if (widget.heroCharacter != null &&
-                                widget.heroCharacter!.avatarAsset.isNotEmpty)
-                              Positioned(
-                                left: stageSize.width * 0.5 - 60,
-                                top: stageSize.height * 0.5 - 60,
-                                width: 120,
-                                height: 120,
-                                child: CharacterCutoutImage(
-                                  imageUrl: widget.heroCharacter!.avatarAsset,
-                                  fit: BoxFit.contain,
-                                ),
-                              ),
-
-                            // 3. Lop phu gradient mem o day canvas de phu de de doc tren moi nen anh
-                            if (hasSubtitle)
-                              Positioned(
-                                left: 0,
-                                right: 0,
-                                bottom: 0,
-                                height: stageSize.height * 0.42,
-                                child: Container(
-                                  decoration: BoxDecoration(
-                                    gradient: LinearGradient(
-                                      begin: Alignment.bottomCenter,
-                                      end: Alignment.topCenter,
-                                      colors: [
-                                        Colors.black.withValues(alpha: 0.72),
-                                        Colors.black.withValues(alpha: 0.35),
-                                        Colors.transparent,
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-
-                            // 4. Stage Copy: Thuong hieu SKETCHTALE va Phu de / Loi dan chuyen giong het CM
-                            if (hasSubtitle)
-                              Positioned(
-                                left: 20,
-                                right: 20,
-                                bottom: 16,
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(
-                                      widget.category.isNotEmpty
-                                          ? 'SKETCHTALE · ${widget.category.toUpperCase()}'
-                                          : 'SKETCHTALE',
-                                      style: const TextStyle(
-                                        color: Color(0xFFFFE6A2),
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.w900,
-                                        letterSpacing: 1.2,
-                                        shadows: [
-                                          Shadow(
-                                            color: Colors.black,
-                                            offset: Offset(0, 1),
-                                            blurRadius: 2,
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    const SizedBox(height: 3),
-                                    Text(
-                                      effectiveSubtitle,
-                                      maxLines: 3,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        color: Color(0xFFF2F4F1),
-                                        fontSize: 13,
-                                        height: 1.4,
-                                        fontWeight: FontWeight.w500,
-                                        shadows: [
-                                          Shadow(
-                                            color: Colors.black,
-                                            offset: Offset(0, 1),
-                                            blurRadius: 3,
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-
-                            // 5. Chapter title / Page badge o goc tren ben trai
-                            Positioned(
-                              top: 10,
-                              left: 12,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 5,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: Colors.black.withValues(alpha: 0.45),
-                                  borderRadius: BorderRadius.circular(9999),
-                                  border: Border.all(
-                                    color: Colors.white.withValues(alpha: 0.2),
-                                    width: 0.8,
-                                  ),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Container(
-                                      width: 7,
-                                      height: 7,
-                                      decoration: const BoxDecoration(
-                                        color: Color(0xFFFFE6A2),
-                                        shape: BoxShape.circle,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      widget.chapterTitle,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  );
-                },
-              ),
-            ),
-          ),
+            );
+          },
         ),
       ),
     );
@@ -352,11 +290,13 @@ class _StoryCanvasViewState extends State<StoryCanvasView> {
 class _StageSlotActorWidget extends StatelessWidget {
   final StoryStageSlotItem item;
   final Size stageSize;
+  final double backgroundAspectRatio;
 
   const _StageSlotActorWidget({
     super.key,
     required this.item,
     required this.stageSize,
+    this.backgroundAspectRatio = 1.5,
   });
 
   @override
@@ -365,6 +305,7 @@ class _StageSlotActorWidget extends StatelessWidget {
       stageSize,
       anchor: item.slot.anchor,
       baseWidthPercent: 24.0,
+      backgroundAspectRatio: backgroundAspectRatio,
     );
 
     final rotZ = item.renderState.rotation * math.pi / 180.0;

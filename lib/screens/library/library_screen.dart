@@ -81,7 +81,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     // 1. Header Card (Title, Count & Refresh)
                     LibraryHeaderCard(
                       avatarAsset: state.childAvatarAsset,
-                      totalStories: state.storyTemplates.length,
+                      totalStories: _controller.getTotalStories(state),
                       onRefresh: () => state.fetchStoryTemplates(),
                     ),
 
@@ -235,10 +235,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
                             onTap: () => StoryOptionsSheet.show(
                               context,
                               template: template,
-                              heroCharacter: state.heroCharacter ??
-                                  (state.characters.isNotEmpty
-                                      ? state.characters.first
-                                      : null),
                               hasCharacters: state.characters.isNotEmpty,
                               onReadStory: () =>
                                   _controller.openStoryFromTemplate(

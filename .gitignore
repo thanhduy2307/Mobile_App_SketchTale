@@ -50,6 +50,7 @@ app.*.map.json
 # Sub-projects
 FE/
 sketch-tale-backend-main/
+ảnh AI tạo/
 
 # Environment files
 .env

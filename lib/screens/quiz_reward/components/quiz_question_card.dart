@@ -1,14 +1,17 @@
 import 'package:flutter/material.dart';
 import '../../../models/models.dart';
 import '../../../theme/app_theme.dart';
+import '../../../widgets/app_loading.dart';
 import '../quiz_reward_styles.dart';
 
-/// ❓ Thẻ Câu Hỏi Kèm Mascot Đồng Hành & Giọng Đọc Âm Thanh CM
+/// ❓ Thẻ Câu Hỏi Kèm Mascot Đồng Hành, Ảnh Minh Họa CM & Giọng Đọc Âm Thanh CM
 class QuizQuestionCard extends StatelessWidget {
   final QuizQuestion quiz;
   final Story story;
   final VoidCallback? onPlayAudio;
   final bool isPlayingAudio;
+  final bool hasAudio;
+  final String? questionPicUrl;
 
   const QuizQuestionCard({
     super.key,
@@ -16,10 +19,28 @@ class QuizQuestionCard extends StatelessWidget {
     required this.story,
     this.onPlayAudio,
     this.isPlayingAudio = false,
+    this.hasAudio = false,
+    this.questionPicUrl,
   });
 
   @override
   Widget build(BuildContext context) {
+    final String? validPicUrl;
+    if (questionPicUrl != null &&
+        questionPicUrl!.trim().isNotEmpty &&
+        questionPicUrl!.trim().toLowerCase() != 'string' &&
+        questionPicUrl!.trim().toLowerCase() != 'null' &&
+        !questionPicUrl!.trim().toLowerCase().endsWith('/string')) {
+      validPicUrl = questionPicUrl!.trim();
+    } else if (quiz.visualClueUrl.trim().isNotEmpty &&
+        quiz.visualClueUrl.trim().toLowerCase() != 'string' &&
+        quiz.visualClueUrl.trim().toLowerCase() != 'null' &&
+        !quiz.visualClueUrl.trim().toLowerCase().endsWith('/string')) {
+      validPicUrl = quiz.visualClueUrl.trim();
+    } else {
+      validPicUrl = null;
+    }
+
     return Stack(
       clipBehavior: Clip.none,
       children: [
@@ -79,7 +100,7 @@ class QuizQuestionCard extends StatelessWidget {
 
               const SizedBox(width: 12),
 
-              // Khung bóng thoại chứa câu hỏi & Nút phát âm thanh
+              // Khung bóng thoại chứa câu hỏi, ảnh minh họa CM & Nút phát âm thanh
               Expanded(
                 child: Container(
                   padding: const EdgeInsets.all(14),
@@ -107,6 +128,41 @@ class QuizQuestionCard extends StatelessWidget {
                           color: AppColors.onSurface,
                         ),
                       ),
+                      // Ảnh minh họa câu hỏi do Content Manager thiết lập
+                      if (validPicUrl != null) ...[
+                        const SizedBox(height: 12),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(16),
+                          child: Container(
+                            constraints: const BoxConstraints(
+                              maxHeight: 220,
+                            ),
+                            width: double.infinity,
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
+                                color: AppColors.outline.withValues(alpha: 0.5),
+                                width: 1.2,
+                              ),
+                              boxShadow: const [
+                                BoxShadow(
+                                  color: Color(0x0C001050),
+                                  offset: Offset(0, 2),
+                                  blurRadius: 6,
+                                ),
+                              ],
+                            ),
+                            child: Image.network(
+                              validPicUrl,
+                              fit: BoxFit.contain,
+                              alignment: Alignment.center,
+                              loadingBuilder: appImageLoadingBuilder,
+                              errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                            ),
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 10),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -129,7 +185,8 @@ class QuizQuestionCard extends StatelessWidget {
                               ),
                             ),
                           ),
-                          if (onPlayAudio != null) ...[
+                          // Chỉ hiển thị nút nghe câu hỏi khi Backend có gửi file âm thanh hợp lệ
+                          if (hasAudio && onPlayAudio != null) ...[
                             const SizedBox(width: 8),
                             GestureDetector(
                               onTap: onPlayAudio,

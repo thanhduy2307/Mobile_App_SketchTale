@@ -4,6 +4,7 @@ import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/app_loading.dart';
+import '../../widgets/kid_friendly_alert.dart';
 import 'components/login_form_card.dart';
 import 'components/login_header_brand.dart';
 import 'components/login_security_note.dart';
@@ -51,24 +52,8 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   void _showToast(String message) {
-    ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Row(
-          children: [
-            const Icon(Icons.star_rounded, color: AppColors.primaryContainer, size: 22),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(message, style: AppTypography.labelMd(color: Colors.white)),
-            ),
-          ],
-        ),
-        backgroundColor: AppColors.onSurface,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9999)),
-        duration: const Duration(milliseconds: 2200),
-      ),
-    );
+    if (!mounted) return;
+    KidFriendlyAlert.showToast(context, message: message);
   }
 
   void _handleLogin() {
@@ -94,23 +79,6 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final isMobile = Responsive.isMobile(context);
-    final outerPadding = Responsive.value<EdgeInsets>(
-      context,
-      mobile: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      tablet: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-      desktop: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
-    );
-    final formMaxWidth = Responsive.value<double>(
-      context,
-      mobile: 360.0,
-      tablet: 550.0,
-      desktop: 560.0,
-    );
-    final verticalSpacing = Responsive.value<double>(
-      context,
-      mobile: 18.0,
-      tablet: 34.0,
-    );
     final bgImagePath = isMobile
         ? 'assets/images/login-bg-mobile.png'
         : 'assets/images/login-bg.png';
@@ -118,72 +86,91 @@ class _LoginScreenState extends State<LoginScreen> {
     return Scaffold(
       backgroundColor: AppColors.surface,
       resizeToAvoidBottomInset: true,
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          // 1. Anh nen trang dang nhap: Tu dong chon anh doc cho Dien thoai hoac anh ngang cho iPad
-          Positioned.fill(
-            child: Image.asset(
-              bgImagePath,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => Image.asset(
-                'assets/images/login-bg.png',
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => const SizedBox.shrink(),
+      body: LayoutBuilder(
+        builder: (context, screenConstraints) {
+          final screenW = screenConstraints.maxWidth;
+          final screenH = screenConstraints.maxHeight;
+
+          // Tọa độ khớp chính xác 100% với khung bảng màu kem vẽ trong ảnh login-bg.png (2624x1632):
+          // - Mép ngoài khung kem trong ảnh: Trái = 31.4%, Phải = 70.9% (Tâm X = 51.15%)
+          // - Đầu ngón tay bé trai bên trái = 34.6%, Đầu ngón tay bé gái bên phải = 67.7%
+          // - Vùng an toàn tuyệt đối trong lòng khung kem (không chạm tay nhân vật):
+          //   Trái = 36.0%, Phải = 66.3% (Rộng = 30.3% màn hình, Tâm X = 51.15%)
+          // - Chiều dọc khung kem: Mép trên = 24.5% (chân Rồng/Gấu ở 27.3%), Mép dưới = 87.8%
+          final double cardLeft = isMobile ? 24.0 : screenW * 0.360;
+          final double cardRight = isMobile ? 24.0 : screenW * (1.0 - 0.663);
+          final double cardTop = isMobile ? 24.0 : screenH * 0.275;
+          final double cardBottom = isMobile ? 24.0 : screenH * (1.0 - 0.865);
+          final double verticalSpacing = isMobile ? 12.0 : 14.0;
+
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              // 1. Ảnh nền trang đăng nhập phủ kín khung hình
+              Positioned.fill(
+                child: Image.asset(
+                  bgImagePath,
+                  fit: BoxFit.cover,
+                  alignment: Alignment.center,
+                  errorBuilder: (_, _, _) => Image.asset(
+                    'assets/images/login-bg.png',
+                    fit: BoxFit.cover,
+                    alignment: Alignment.center,
+                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                  ),
+                ),
               ),
-            ),
-          ),
 
-          // 2. Noi dung Dang nhap can giua linh hoat
-          AppLoadingOverlay(
-            isLoading: _controller.isLoading,
-            label: 'Đang mở cổng kỳ diệu...',
-            child: SafeArea(
-              child: LayoutBuilder(
-                builder: (context, viewportConstraints) {
-                  return SingleChildScrollView(
-                    physics: const BouncingScrollPhysics(),
-                    padding: outerPadding,
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        minHeight: (viewportConstraints.maxHeight - (isMobile ? 28 : 48))
-                            .clamp(0.0, double.infinity),
+              // 2. Khối Form Login đặt khớp tuyệt đối vào tọa độ lòng khung kem của ảnh nền
+              AppLoadingOverlay(
+                isLoading: _controller.isLoading,
+                label: 'Đang mở cổng kỳ diệu...',
+                child: Padding(
+                  padding: EdgeInsets.only(
+                    left: cardLeft,
+                    right: cardRight,
+                  ),
+                  child: Center(
+                    child: SingleChildScrollView(
+                      physics: const BouncingScrollPhysics(),
+                      padding: EdgeInsets.only(
+                        top: cardTop,
+                        bottom: cardBottom,
                       ),
-                      child: Align(
-                        alignment: isMobile
-                            ? const Alignment(0.0, 0.06)
-                            : const Alignment(0.0, 0.22),
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(maxWidth: formMaxWidth),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              // 1. Logo & Thuong hieu (Tu dong co gian theo man hinh)
-                              const LoginHeaderBrand(),
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: isMobile ? 330.0 : 410.0,
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            // 1. Logo & Khẩu hiệu nằm gọn dưới chân Rồng con và Gấu con
+                            const LoginHeaderBrand(),
 
-                              SizedBox(height: verticalSpacing),
+                            SizedBox(height: verticalSpacing),
 
-                              // 2. Form nhap & Nut vao the gioi ky dieu
-                              LoginFormCard(
-                                nameController: _controller.nameController,
-                                passwordController: _controller.passwordController,
-                                obscurePassword: _controller.obscurePassword,
-                                isLoading: _controller.isLoading,
-                                onToggleObscure: _controller.toggleObscurePassword,
-                                onSubmit: _handleLogin,
-                              ),
-                            ],
-                          ),
+                            // 2. Form nhập tài khoản, mật khẩu & Nút vào thế giới kỳ diệu
+                            LoginFormCard(
+                              nameController: _controller.nameController,
+                              passwordController:
+                                  _controller.passwordController,
+                              obscurePassword: _controller.obscurePassword,
+                              isLoading: _controller.isLoading,
+                              onToggleObscure:
+                                  _controller.toggleObscurePassword,
+                              onSubmit: _handleLogin,
+                            ),
+                          ],
                         ),
                       ),
                     ),
-                  );
-                },
+                  ),
+                ),
               ),
-            ),
-          ),
-        ],
+            ],
+          );
+        },
       ),
     );
   }

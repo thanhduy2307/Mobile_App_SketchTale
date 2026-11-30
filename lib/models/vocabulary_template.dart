@@ -13,6 +13,9 @@ class VocabularyTemplate {
   final String? createBy;
   final String? updatedAt;
   final String? updateBy;
+  final String? storyId;
+  final String? storyTitle;
+  final String? learnedAt;
 
   const VocabularyTemplate({
     required this.id,
@@ -24,6 +27,9 @@ class VocabularyTemplate {
     this.createBy,
     this.updatedAt,
     this.updateBy,
+    this.storyId,
+    this.storyTitle,
+    this.learnedAt,
   });
 
   factory VocabularyTemplate.fromJson(Map<String, dynamic> json) {
@@ -48,6 +54,9 @@ class VocabularyTemplate {
       createBy: (json['createBy'] ?? json['CreateBy'])?.toString(),
       updatedAt: (json['updatedAt'] ?? json['UpdatedAt'])?.toString(),
       updateBy: (json['updateBy'] ?? json['UpdateBy'])?.toString(),
+      storyId: (json['storyId'] ?? json['StoryId'])?.toString(),
+      storyTitle: (json['storyTitle'] ?? json['StoryTitle'])?.toString(),
+      learnedAt: (json['learnedAt'] ?? json['LearnedAt'])?.toString(),
     );
   }
 
@@ -63,6 +72,9 @@ class VocabularyTemplate {
       'createBy': createBy,
       'updatedAt': updatedAt,
       'updateBy': updateBy,
+      if (storyId != null) 'storyId': storyId,
+      if (storyTitle != null) 'storyTitle': storyTitle,
+      if (learnedAt != null) 'learnedAt': learnedAt,
     };
   }
 
@@ -76,6 +88,9 @@ class VocabularyTemplate {
     String? createBy,
     String? updatedAt,
     String? updateBy,
+    String? storyId,
+    String? storyTitle,
+    String? learnedAt,
   }) {
     return VocabularyTemplate(
       id: id ?? this.id,
@@ -87,6 +102,9 @@ class VocabularyTemplate {
       createBy: createBy ?? this.createBy,
       updatedAt: updatedAt ?? this.updatedAt,
       updateBy: updateBy ?? this.updateBy,
+      storyId: storyId ?? this.storyId,
+      storyTitle: storyTitle ?? this.storyTitle,
+      learnedAt: learnedAt ?? this.learnedAt,
     );
   }
 
