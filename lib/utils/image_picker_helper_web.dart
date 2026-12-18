@@ -2,16 +2,31 @@
 import 'dart:html' as html;
 import 'dart:async';
 import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 
 import 'image_picker_helper.dart';
 
-Future<PickedImageFile?> pickImageFromDeviceImpl({BuildContext? context}) async {
+Future<PickedImageFile?> pickImageFromDeviceImpl({
+  BuildContext? context,
+}) async {
   final completer = Completer<PickedImageFile?>();
   final uploadInput = html.FileUploadInputElement()..accept = 'image/*';
-  uploadInput.click();
+  bool changeFired = false;
+
+  late StreamSubscription<html.Event> focusSub;
+  focusSub = html.window.onFocus.listen((_) {
+    Future.delayed(const Duration(milliseconds: 500), () {
+      if (!changeFired && !completer.isCompleted) {
+        focusSub.cancel();
+        completer.complete(null);
+      }
+    });
+  });
 
   uploadInput.onChange.listen((e) {
+    changeFired = true;
+    focusSub.cancel();
     final files = uploadInput.files;
     if (files != null && files.isNotEmpty) {
       final file = files[0];
@@ -34,5 +49,6 @@ Future<PickedImageFile?> pickImageFromDeviceImpl({BuildContext? context}) async 
     }
   });
 
+  uploadInput.click();
   return completer.future;
 }

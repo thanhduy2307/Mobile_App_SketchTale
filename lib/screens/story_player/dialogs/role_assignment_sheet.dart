@@ -255,13 +255,22 @@ class _RoleAssignmentSheetState extends State<RoleAssignmentSheet> {
                   final isApproved = char.isParentApproved;
 
                   return GestureDetector(
-                    onTap: () {
+                    onTap: () async {
                       if (!isApproved) return;
-                      widget.appState.assignCharacterToEntireStory(
-                        storyId: widget.story.id,
-                        characterId: char.id,
-                        roles: widget.storyRoles,
-                      );
+                      final res = await widget.appState
+                          .assignCharacterToEntireStory(
+                            storyId: widget.story.id,
+                            characterId: char.id,
+                            roles: widget.storyRoles,
+                          );
+                      if (!mounted) return;
+                      if (res.isValidationRejected) {
+                        widget.onShowToast(
+                          res.errorMessage ??
+                              'Bạn nhỏ này chưa phù hợp với vai diễn chính, bé chọn bạn khác nhé!',
+                        );
+                        return;
+                      }
                       setState(() {});
                       widget.onRolesChanged();
                       widget.onShowToast(
@@ -446,10 +455,29 @@ class _RoleAssignmentSheetState extends State<RoleAssignmentSheet> {
                   final isApproved = char.isParentApproved;
 
                   return GestureDetector(
-                    onTap: () {
+                    onTap: () async {
                       if (!isApproved) {
                         RoleUnapprovedWarningDialog.show(context, char.name);
                         return;
+                      }
+
+                      // Xác thực vai đầu tiên của nhóm với Backend trước (Category / CanFly / CanSwim)
+                      if (group.roles.isNotEmpty) {
+                        final firstRes = await widget.appState
+                            .assignCharacterRoleValidated(
+                              storyId: widget.story.id,
+                              storyRoleTemplateId: group.roles.first.id,
+                              characterId: char.id,
+                              roleName: group.baseName,
+                            );
+                        if (!mounted) return;
+                        if (firstRes.isValidationRejected) {
+                          widget.onShowToast(
+                            firstRes.errorMessage ??
+                                'Bạn nhỏ này chưa phù hợp với vai "${group.baseName}", bé chọn bạn khác nhé!',
+                          );
+                          return;
+                        }
                       }
 
                       // Gỡ nhân vật này khỏi các nhóm vai khác (nếu đang đóng vai khác)
@@ -479,15 +507,17 @@ class _RoleAssignmentSheetState extends State<RoleAssignmentSheet> {
                         }
                       }
 
-                      // Gán nhân vật này cho TOÀN BỘ các role thuộc nhóm vai (ví dụ Thỏ 1..Thỏ 5)
-                      for (final r in group.roles) {
-                        widget.appState.assignCharacterRole(
+                      // Gán nhân vật này cho các role còn lại thuộc nhóm vai (ví dụ Thỏ 2..Thỏ 5)
+                      for (var idx = 1; idx < group.roles.length; idx++) {
+                        final r = group.roles[idx];
+                        await widget.appState.assignCharacterRoleValidated(
                           storyId: widget.story.id,
                           storyRoleTemplateId: r.id,
                           characterId: char.id,
                           roleName: group.baseName,
                         );
                       }
+                      if (!mounted) return;
                       setState(() {});
                       widget.onRolesChanged();
                       widget.onShowToast(
@@ -676,9 +706,25 @@ class _RoleAssignmentSheetState extends State<RoleAssignmentSheet> {
                   final isApproved = char.isParentApproved;
 
                   return GestureDetector(
-                    onTap: () {
+                    onTap: () async {
                       if (!isApproved) {
                         RoleUnapprovedWarningDialog.show(context, char.name);
+                        return;
+                      }
+
+                      // Gán vai và kiểm tra điều kiện Category / CanFly / CanSwim với Backend trước
+                      final res = await widget.appState
+                          .assignCharacterRoleValidated(
+                            storyId: widget.story.id,
+                            storyRoleTemplateId: role.id,
+                            characterId: char.id,
+                          );
+                      if (!mounted) return;
+                      if (res.isValidationRejected) {
+                        widget.onShowToast(
+                          res.errorMessage ??
+                              'Bạn nhỏ này chưa phù hợp với vai "${role.roleName}", bé chọn bạn khác nhé!',
+                        );
                         return;
                       }
 
@@ -695,12 +741,6 @@ class _RoleAssignmentSheetState extends State<RoleAssignmentSheet> {
                         }
                       }
 
-                      // Gán vai
-                      widget.appState.assignCharacterRole(
-                        storyId: widget.story.id,
-                        storyRoleTemplateId: role.id,
-                        characterId: char.id,
-                      );
                       if (role.storyRoleType == StoryRoleType.mainCharacter) {
                         widget.appState.assignHeroCharacter(char);
                       } else if (role.storyRoleType == StoryRoleType.companion) {

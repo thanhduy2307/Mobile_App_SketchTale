@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../models/models.dart';
 import '../../services/story_service.dart';
 import '../../state/app_state.dart';
+import '../../widgets/kid_friendly_alert.dart';
 import '../story_player/story_player_screen.dart';
 import 'dialogs/role_unapproved_warning_dialog.dart';
 
@@ -127,11 +128,19 @@ class RoleAssignmentController extends ChangeNotifier {
     }
 
     if (roleGroups.isEmpty) {
-      await state.assignCharacterToEntireStory(
+      final res = await state.assignCharacterToEntireStory(
         storyId: state.currentStory.id,
         characterId: character.id,
         roles: storyRoles,
       );
+      if (res.isValidationRejected && context.mounted) {
+        KidFriendlyAlert.showToast(
+          context,
+          message:
+              res.errorMessage ??
+              'Bạn nhỏ này chưa phù hợp với vai diễn này, bé chọn bạn khác nhé!',
+        );
+      }
       notifyListeners();
       return;
     }
@@ -139,7 +148,29 @@ class RoleAssignmentController extends ChangeNotifier {
     final effectiveIndex = targetSlotIndex.clamp(0, roleGroups.length - 1);
     final targetGroup = roleGroups[effectiveIndex];
 
-    // 1. Nếu bạn nhỏ này đang được gán ở một nhóm vai khác (ví dụ đang ở vai Rùa mà chuyển sang đóng vai Thỏ),
+    // 1. Xác thực vai chính của nhóm với Backend trước (Category / CanFly / CanSwim / Approved)
+    // để nếu không khớp thì KHÔNG gỡ các vai khác và thông báo thân thiện ngay cho bé
+    if (targetGroup.roles.isNotEmpty) {
+      final primaryCheck = await state.assignCharacterRoleValidated(
+        storyId: state.currentStory.id,
+        storyRoleTemplateId: targetGroup.roles.first.id,
+        characterId: character.id,
+        roleName: targetGroup.baseName,
+      );
+      if (primaryCheck.isValidationRejected) {
+        if (context.mounted) {
+          KidFriendlyAlert.showToast(
+            context,
+            message:
+                primaryCheck.errorMessage ??
+                'Bạn nhỏ này chưa phù hợp với vai "${targetGroup.baseName}", bé chọn bạn khác nhé!',
+          );
+        }
+        return;
+      }
+    }
+
+    // 2. Nếu bạn nhỏ này đang được gán ở một nhóm vai khác (ví dụ đang ở vai Rùa mà chuyển sang đóng vai Thỏ),
     // gỡ bạn nhỏ khỏi nhóm vai cũ để 2 nhân vật khác nhau trong truyện không bị trùng cùng 1 hình
     for (var i = 0; i < roleGroups.length; i++) {
       if (i != effectiveIndex) {
@@ -159,10 +190,11 @@ class RoleAssignmentController extends ChangeNotifier {
       }
     }
 
-    // 2. Gán bạn nhỏ cho TOÀN BỘ các roleId thuộc nhóm vai này (ví dụ Thỏ 1, Thỏ 2, Thỏ 3, Thỏ 4, Thỏ 5)
+    // 3. Gán bạn nhỏ cho các roleId còn lại thuộc cùng nhóm vai (ví dụ Thỏ 2, Thỏ 3, Thỏ 4, Thỏ 5)
     // để nhân vật xuất hiện xuyên suốt ở tất cả các trang của cuốn truyện!
-    for (final role in targetGroup.roles) {
-      state.assignCharacterRole(
+    for (var idx = 1; idx < targetGroup.roles.length; idx++) {
+      final role = targetGroup.roles[idx];
+      await state.assignCharacterRoleValidated(
         storyId: state.currentStory.id,
         storyRoleTemplateId: role.id,
         characterId: character.id,

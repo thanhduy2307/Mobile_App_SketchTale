@@ -164,10 +164,11 @@ class StoryOptionsSheet extends StatelessWidget {
                 ),
               ],
             ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
                 // 1. Thanh gạt & Nút Đóng
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -185,7 +186,7 @@ class StoryOptionsSheet extends StatelessWidget {
                       icon: const Icon(
                         Icons.close_rounded,
                         size: 22,
-                        color: AppColors.outline,
+                        color: Colors.black,
                       ),
                       onPressed: () => Navigator.of(context).pop(),
                       tooltip: 'Đóng',
@@ -201,13 +202,13 @@ class StoryOptionsSheet extends StatelessWidget {
 
                 // 2. Thông tin Câu Chuyện (Bìa + Tên + Badge)
                 Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     ClipRRect(
                       borderRadius: BorderRadius.circular(16),
                       child: Container(
-                        width: 86,
-                        height: 108,
+                        width: 84,
+                        height: 96,
                         decoration: BoxDecoration(
                           color: AppColors.surfaceContainer,
                           border: Border.all(
@@ -241,41 +242,43 @@ class StoryOptionsSheet extends StatelessWidget {
                               color: AppColors.onSurface,
                             ).copyWith(
                               fontWeight: FontWeight.w900,
-                              fontSize: 18,
+                              fontSize: 19,
+                              height: 1.25,
                             ),
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                           ),
-                          const SizedBox(height: 6),
-                          Row(
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
                             children: [
                               Container(
                                 padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 3,
+                                  horizontal: 10,
+                                  vertical: 4,
                                 ),
                                 decoration: BoxDecoration(
                                   color: themeColor.withValues(alpha: 0.15),
                                   borderRadius: BorderRadius.circular(999),
                                   border: Border.all(
-                                    color: themeColor.withValues(alpha: 0.3),
-                                    width: 0.8,
+                                    color: themeColor.withValues(alpha: 0.35),
+                                    width: 1.0,
                                   ),
                                 ),
                                 child: Text(
                                   themeName,
                                   style: TextStyle(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.bold,
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w800,
                                     color: themeColor,
                                   ),
                                 ),
                               ),
-                              const SizedBox(width: 6),
                               Container(
                                 padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 3,
+                                  horizontal: 10,
+                                  vertical: 4,
                                 ),
                                 decoration: BoxDecoration(
                                   color: AppColors.surfaceContainerHigh,
@@ -284,29 +287,47 @@ class StoryOptionsSheet extends StatelessWidget {
                                 child: Text(
                                   '${template.totalPageNumbers} trang',
                                   style: const TextStyle(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.bold,
-                                    color: AppColors.onSurfaceVariant,
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: AppColors.onSurface,
                                   ),
                                 ),
                               ),
                             ],
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            displayDesc,
-                            style: AppTypography.bodySm(
-                              color: AppColors.onSurfaceVariant,
-                            ),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
                           ),
                         ],
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 18),
+                const SizedBox(height: 12),
+
+                // Khung mô tả câu chuyện rộng, chữ to rõ dễ đọc
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFFBEB),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: const Color(0xFFFDE68A),
+                      width: 1.2,
+                    ),
+                  ),
+                  child: Text(
+                    displayDesc,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.onSurface,
+                      height: 1.5,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
 
                 // 3. Tiêu đề chọn chế độ
                 Row(
@@ -391,7 +412,8 @@ class StoryOptionsSheet extends StatelessWidget {
                     ),
                   ),
                 ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

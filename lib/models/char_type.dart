@@ -7,6 +7,9 @@ class CharType {
   final String? nameEn;
   final String? nameVi;
   final String? description;
+  final CharTypeCategory? category;
+  final bool canFly;
+  final bool canSwim;
   final CommonStatus status;
   final String? imageUrl;
   final String? createdAt;
@@ -17,6 +20,9 @@ class CharType {
     this.nameEn,
     this.nameVi,
     this.description,
+    this.category,
+    this.canFly = false,
+    this.canSwim = false,
     this.status = CommonStatus.active,
     this.imageUrl,
     this.createdAt,
@@ -42,6 +48,13 @@ class CharType {
       nameEn: nEn,
       nameVi: nVi,
       description: json['description']?.toString() ?? json['Description']?.toString(),
+      category: CharTypeCategory.fromValue(json['category'] ?? json['Category']),
+      canFly: json['canFly'] == true ||
+          json['CanFly'] == true ||
+          json['canFly']?.toString().toLowerCase() == 'true',
+      canSwim: json['canSwim'] == true ||
+          json['CanSwim'] == true ||
+          json['canSwim']?.toString().toLowerCase() == 'true',
       status: parsedStatus,
       imageUrl: json['imageUrl']?.toString() ?? json['ImageUrl']?.toString(),
       createdAt: json['createdAt']?.toString() ?? json['CreatedAt']?.toString(),
@@ -55,6 +68,9 @@ class CharType {
       if (nameEn != null) 'nameEn': nameEn,
       if (nameVi != null) 'nameVi': nameVi,
       if (description != null) 'description': description,
+      if (category != null) 'category': category!.index,
+      'canFly': canFly,
+      'canSwim': canSwim,
       'status': status.index,
       if (imageUrl != null) 'imageUrl': imageUrl,
       if (createdAt != null) 'createdAt': createdAt,

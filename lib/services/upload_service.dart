@@ -114,7 +114,9 @@ class UploadService {
       if (kDebugMode) {
         debugPrint('[UploadService] Error uploadAvatar: $e');
       }
-      return UploadResult.failure('Lỗi kết nối máy chủ: $e');
+      return UploadResult.failure(
+        'Mạng đang hơi chập chờn, bé kiểm tra Wi-Fi rồi tải ảnh lại nhé!',
+      );
     }
   }
 }

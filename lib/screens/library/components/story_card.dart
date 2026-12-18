@@ -9,27 +9,19 @@ import '../library_styles.dart';
 class StoryCard extends StatelessWidget {
   final StoryTemplate template;
   final int targetAgeGroup;
+  final bool isCompleted;
   final VoidCallback onTap;
 
   const StoryCard({
     super.key,
     required this.template,
     required this.targetAgeGroup,
+    this.isCompleted = false,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    final theme = template.educationTheme;
-    final rawTheme = theme?.name?.trim() ?? '';
-    final themeName = rawTheme.isNotEmpty ? rawTheme : 'Khám Phá';
-    final themeColor = LibraryStyles.getThemeColor(themeName);
-
-    final rawDesc = template.description.trim();
-    final displayDesc = rawDesc.isNotEmpty
-        ? rawDesc
-        : 'Cùng khám phá câu chuyện kỳ thú với những bài học bổ ích và thú vị dành cho bé.';
-
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
@@ -37,13 +29,13 @@ class StoryCard extends StatelessWidget {
         padding: const EdgeInsets.all(12),
         decoration: LibraryStyles.storyCardDecoration,
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // 1. Ảnh truyện với huy hiệu số trang & thời lượng
+            // 1. Ảnh bìa truyện bo góc mềm kèm số trang & trạng thái đã đọc
             Stack(
               children: [
                 ClipRRect(
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(22),
                   child: AspectRatio(
                     aspectRatio: 1.25,
                     child: Image.network(
@@ -61,6 +53,50 @@ class StoryCard extends StatelessWidget {
                     ),
                   ),
                 ),
+
+                // Góc trên phải: Dấu tích xanh Đã đọc khi bé hoàn thành truyện
+                if (isCompleted)
+                  Positioned(
+                    top: 8,
+                    right: 8,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF16A34A),
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(color: Colors.white, width: 1.5),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Color(0x33000000),
+                            blurRadius: 6,
+                            offset: Offset(0, 2),
+                          ),
+                        ],
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.check_circle_rounded,
+                            size: 13,
+                            color: Colors.white,
+                          ),
+                          SizedBox(width: 4),
+                          Text(
+                            'Đã đọc',
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w800,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
 
                 // Góc dưới phải: Số trang
                 Positioned(
@@ -87,55 +123,23 @@ class StoryCard extends StatelessWidget {
 
             const SizedBox(height: 10),
 
-            // 2. Thẻ Chủ Đề Giáo Dục
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(
-                color: themeColor.withValues(alpha: 0.15),
-                borderRadius: BorderRadius.circular(999),
-                border: Border.all(
-                  color: themeColor.withValues(alpha: 0.4),
-                  width: 0.8,
-                ),
-              ),
-              child: Text(
-                themeName,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: themeColor,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ),
-
-            const SizedBox(height: 6),
-
-            // 3. Tên Truyện (Title)
-            Text(
-              template.title,
-              style: AppTypography.headlineSm(color: AppColors.onSurface)
-                  .copyWith(fontWeight: FontWeight.w800),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-
-            const SizedBox(height: 4),
-
-            // 4. Mô Tả Truyện (Description)
+            // 2. Tên Truyện (Title) — gọn gàng, không hiện chủ đề & mô tả ngoài thẻ
             Expanded(
-              child: Text(
-                displayDesc,
-                style: AppTypography.bodySm(color: AppColors.onSurfaceVariant),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  template.title,
+                  style: AppTypography.headlineSm(color: AppColors.onSurface)
+                      .copyWith(fontWeight: FontWeight.w800, height: 1.25),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
             ),
 
             const SizedBox(height: 8),
 
-            // 5. Nút Đọc Ngay Nổi Bật Dành Cho Bé
+            // 3. Nút Đọc Ngay Nổi Bật Dành Cho Bé
             Squishy3DButton.primary(
               height: 38,
               depth: 2.5,

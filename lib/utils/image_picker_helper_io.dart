@@ -220,7 +220,7 @@ class _SimpleDeviceGallerySheetState extends State<_SimpleDeviceGallerySheet> {
                     onPressed: () => Navigator.of(context).pop(),
                     icon: const Icon(
                       Icons.close_rounded,
-                      color: AppColors.onSurfaceVariant,
+                      color: Colors.black,
                     ),
                   ),
                 ],

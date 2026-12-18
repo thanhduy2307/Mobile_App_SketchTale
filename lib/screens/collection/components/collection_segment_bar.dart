@@ -45,15 +45,18 @@ class CollectionSegmentBar extends StatelessWidget {
             children: [
               Icon(
                 icon,
-                size: 16,
-                color: isSelected ? Colors.white : AppColors.onSurfaceVariant,
+                size: 17,
+                color: isSelected ? AppColors.onPrimary : AppColors.onSurface,
               ),
-              const SizedBox(width: 5),
+              const SizedBox(width: 6),
               Flexible(
                 child: Text(
                   label,
-                  style: AppTypography.labelSm(
-                    color: isSelected ? Colors.white : AppColors.onSurfaceVariant,
+                  style: AppTypography.labelMd(
+                    color: isSelected ? AppColors.onPrimary : AppColors.onSurface,
+                  ).copyWith(
+                    fontSize: 13.5,
+                    fontWeight: isSelected ? FontWeight.w900 : FontWeight.w700,
                   ),
                   overflow: TextOverflow.ellipsis,
                 ),

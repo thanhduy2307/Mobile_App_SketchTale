@@ -116,7 +116,7 @@ class _ContentReportDialogState extends State<ContentReportDialog> {
                   onPressed: () => Navigator.of(context).pop(),
                   icon: const Icon(
                     Icons.close_rounded,
-                    color: AppColors.onSurfaceVariant,
+                    color: Colors.black,
                   ),
                 ),
               ],

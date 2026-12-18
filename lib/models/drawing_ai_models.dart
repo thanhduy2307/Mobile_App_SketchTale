@@ -17,6 +17,19 @@ class AiAllowedCharTypeDto {
   /// User friendly display name (prefer Vietnamese if present, otherwise English)
   String get displayName => (nameVi != null && nameVi!.isNotEmpty) ? nameVi! : nameEn;
 
+  /// Chặn các loại không phải nhân vật thật (vd: "nét vẽ nguệch ngoạc" / "scribble")
+  static bool isBlockedTypeName(String? name) {
+    final lower = (name ?? '').toLowerCase().trim();
+    if (lower.isEmpty) return false;
+    return lower == 'scribble' ||
+        lower == 'doodle' ||
+        lower.contains('nguệch ngoạc') ||
+        lower.contains('nguech ngoac');
+  }
+
+  bool get isBlockedNonCharacter =>
+      isBlockedTypeName(nameEn) || isBlockedTypeName(nameVi);
+
   /// Emoji representation based on English/Vietnamese name keywords
   String get emoji {
     final lower = '$nameEn $nameVi'.toLowerCase();
@@ -86,6 +99,7 @@ class AnalyzeDrawingResponse {
     final suggested = rawSuggested
         .whereType<Map<String, dynamic>>()
         .map((item) => AiAllowedCharTypeDto.fromJson(item))
+        .where((item) => !item.isBlockedNonCharacter)
         .toList();
 
     final rawTags = json['detectedTags'] as List<dynamic>? ?? [];
@@ -258,6 +272,63 @@ class CreditTransactionLog {
       'creditAfter': creditAfter,
       'description': description,
       if (createdAt != null) 'createdAt': createdAt,
+    };
+  }
+}
+
+/// Metadata lưu tạm trên máy cho nhân vật trạng thái Preview để bé có thể mở lại
+/// từ Góc Của Bé và tiếp tục bấm "Tạo Lại" hoặc "Gửi Ba Mẹ Duyệt".
+class PreviewRegenerateMetadata {
+  final String drawingId;
+  final String originalImageUrl;
+  final String charTypeId;
+  final String charTypeName;
+  final String? standardizedPrompt;
+  final String? childAdditionalIdea;
+  final List<String>? detectedTags;
+
+  const PreviewRegenerateMetadata({
+    required this.drawingId,
+    required this.originalImageUrl,
+    required this.charTypeId,
+    required this.charTypeName,
+    this.standardizedPrompt,
+    this.childAdditionalIdea,
+    this.detectedTags,
+  });
+
+  bool get canRegenerate =>
+      drawingId.isNotEmpty &&
+      (charTypeId.isNotEmpty ||
+          (childAdditionalIdea != null && childAdditionalIdea!.trim().isNotEmpty));
+
+  factory PreviewRegenerateMetadata.fromJson(Map<String, dynamic> json) {
+    final rawTags = json['detectedTags'];
+    List<String>? tags;
+    if (rawTags is List) {
+      tags = rawTags.map((e) => e.toString()).toList();
+    }
+    return PreviewRegenerateMetadata(
+      drawingId: json['drawingId']?.toString() ?? '',
+      originalImageUrl: json['originalImageUrl']?.toString() ?? '',
+      charTypeId: json['charTypeId']?.toString() ?? '',
+      charTypeName: json['charTypeName']?.toString() ?? '',
+      standardizedPrompt: json['standardizedPrompt']?.toString(),
+      childAdditionalIdea: json['childAdditionalIdea']?.toString(),
+      detectedTags: tags,
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'drawingId': drawingId,
+      'originalImageUrl': originalImageUrl,
+      'charTypeId': charTypeId,
+      'charTypeName': charTypeName,
+      if (standardizedPrompt != null) 'standardizedPrompt': standardizedPrompt,
+      if (childAdditionalIdea != null)
+        'childAdditionalIdea': childAdditionalIdea,
+      if (detectedTags != null) 'detectedTags': detectedTags,
     };
   }
 }

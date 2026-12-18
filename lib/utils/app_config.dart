@@ -177,6 +177,9 @@ class AppConfig {
   /// 2 & 3. GET / PUT /api/child-profiles/{id}
   static String childProfileUrl(String id) => '$baseUrl/api/child-profiles/$id';
 
+  /// GET /api/parent-profiles/{id} (Lấy thông tin gói & remainingMonthlyCredit của phụ huynh)
+  static String parentProfileUrl(String id) => '$baseUrl/api/parent-profiles/$id';
+
   /// 4. GET /api/child-profiles/{id}/nickname
   static String childProfileNicknameUrl(String id) => '$baseUrl/api/child-profiles/$id/nickname';
 
@@ -196,6 +199,42 @@ class AppConfig {
   /// 9. GET / PUT /api/child-profiles/{id}/story-recommends (Danh sách truyện mẫu phụ huynh đề xuất cho bé)
   static String childProfileStoryRecommendsUrl(String id) =>
       '$baseUrl/api/child-profiles/$id/story-recommends';
+
+  // ==========================================
+  // CHILD DAILY USAGE LOG ENDPOINTS
+  // ==========================================
+  /// 1. POST /api/child-daily-usage-logs (Ghi nhận / cộng dồn thời gian dùng app, tạo nhân vật, đọc truyện)
+  static String get childDailyUsageLogsUrl =>
+      '$baseUrl/api/child-daily-usage-logs';
+
+  /// 2. GET /api/child-daily-usage-logs/child-profiles/{childProfileId}/today (Nhật ký sử dụng hôm nay)
+  static String childDailyUsageTodayUrl(String childProfileId) =>
+      '$baseUrl/api/child-daily-usage-logs/child-profiles/$childProfileId/today';
+
+  /// 3. GET /api/child-daily-usage-logs/child-profiles/{childProfileId}/by-date/{logDate} (yyyy-MM-dd)
+  static String childDailyUsageByDateUrl(
+    String childProfileId,
+    String logDate,
+  ) =>
+      '$baseUrl/api/child-daily-usage-logs/child-profiles/$childProfileId/by-date/$logDate';
+
+  /// 4. GET /api/child-daily-usage-logs/child-profiles/{childProfileId} (Tổng quan & lịch sử theo ngày)
+  static String childDailyUsageSummaryUrl(
+    String childProfileId, {
+    String? fromDate,
+    String? toDate,
+  }) {
+    final base = '$baseUrl/api/child-daily-usage-logs/child-profiles/$childProfileId';
+    final query = <String, String>{};
+    if (fromDate != null && fromDate.trim().isNotEmpty) {
+      query['fromDate'] = fromDate.trim();
+    }
+    if (toDate != null && toDate.trim().isNotEmpty) {
+      query['toDate'] = toDate.trim();
+    }
+    if (query.isEmpty) return base;
+    return Uri.parse(base).replace(queryParameters: query).toString();
+  }
 
   // ==========================================
   // GENERATED STORY ENDPOINTS (Child Personalized Story Sessions)
@@ -220,6 +259,32 @@ class AppConfig {
 
   /// 2. GET /api/story-vocabulary/{id} (Fetch vocabulary details)
   static String storyVocabularyUrl(String id) => '$baseUrl/api/story-vocabulary/$id';
+
+  /// 3. GET /api/child-vocabulary-progresses/child-profiles/{childProfileId} (Tiến độ từ vựng của bé)
+  static String childVocabularySummaryUrl(String childProfileId) =>
+      '$baseUrl/api/child-vocabulary-progresses/child-profiles/$childProfileId';
+
+  /// 3b. GET /api/child-vocabulary-progresses/child-profiles/{childProfileId}/stories/{storyTemplateId}
+  static String childVocabularyByStoryUrl(String childProfileId, String storyTemplateId) =>
+      '$baseUrl/api/child-vocabulary-progresses/child-profiles/$childProfileId/stories/$storyTemplateId';
+
+  /// 3c. GET /api/child-vocabulary-progresses/child-profiles/{childProfileId}/story-pages/{storyPageTemplateId}
+  static String childVocabularyByPageUrl(String childProfileId, String storyPageTemplateId) =>
+      '$baseUrl/api/child-vocabulary-progresses/child-profiles/$childProfileId/story-pages/$storyPageTemplateId';
+
+  /// 3d. GET /api/child-vocabulary-progresses/child-profiles/{childProfileId}/vocabularies/{vocabularyTemplateId}
+  static String childVocabularyByIdUrl(String childProfileId, String vocabularyTemplateId) =>
+      '$baseUrl/api/child-vocabulary-progresses/child-profiles/$childProfileId/vocabularies/$vocabularyTemplateId';
+
+  /// 4. POST /api/child-vocabulary-progresses/listen (Ghi nhận bé nghe phát âm từ vựng & IsLearned = true)
+  static String get childVocabularyListenUrl => '$baseUrl/api/child-vocabulary-progresses/listen';
+
+  /// 5. POST /api/child-vocabulary-progresses/mark-learned (Đánh dấu từ vựng đã học / chưa học)
+  static String get childVocabularyMarkLearnedUrl => '$baseUrl/api/child-vocabulary-progresses/mark-learned';
+
+  /// 6. PUT /api/child-vocabulary-progresses/{id}/reset (Đặt lại tiến độ 1 từ vựng)
+  static String childVocabularyResetUrl(String progressId) =>
+      '$baseUrl/api/child-vocabulary-progresses/$progressId/reset';
 
   // ==========================================
   // STORY QUIZ TEMPLATE SWAGGER ENDPOINTS (Child View & Play-Only)
@@ -388,8 +453,15 @@ class AppConfig {
         lower == '/string' ||
         lower.endsWith('/string') ||
         lower.contains('swagger') ||
+        lower.contains('story-page-default-background') ||
         lower == 'null') {
       return '';
+    }
+    if (trimmed.startsWith('assets/')) {
+      return trimmed;
+    }
+    if (trimmed.startsWith('//')) {
+      return 'https:$trimmed';
     }
     if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
       return trimmed;

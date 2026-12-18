@@ -174,7 +174,7 @@ class SelectStoryForRoleplaySheet extends StatelessWidget {
                     // Nút Đóng
                     IconButton(
                       icon: const Icon(Icons.close_rounded, size: 24),
-                      color: AppColors.onSurfaceVariant,
+                      color: Colors.black,
                       onPressed: () => Navigator.of(context).pop(),
                     ),
                   ],

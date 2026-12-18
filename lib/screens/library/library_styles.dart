@@ -21,16 +21,16 @@ class LibraryStyles {
 
   static final storyCardDecoration = BoxDecoration(
     color: AppColors.surfaceContainerLowest,
-    borderRadius: BorderRadius.circular(20),
+    borderRadius: BorderRadius.circular(28),
     border: Border.all(
-      color: AppColors.outlineVariant.withValues(alpha: 0.3),
-      width: 1.0,
+      color: AppColors.outlineVariant.withValues(alpha: 0.45),
+      width: 1.2,
     ),
     boxShadow: const [
       BoxShadow(
-        color: Color(0xFFE4E2DD),
-        offset: Offset(0, 3),
-        blurRadius: 4,
+        color: Color(0x16001050),
+        offset: Offset(0, 6),
+        blurRadius: 16,
       ),
     ],
   );

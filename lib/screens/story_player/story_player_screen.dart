@@ -3,12 +3,14 @@ import 'package:flutter/material.dart';
 import '../../models/models.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
+import '../../utils/app_config.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/app_loading.dart';
 import '../../widgets/app_screen_background.dart';
 import '../../widgets/kid_friendly_alert.dart';
 import '../../widgets/story_player/story_audio_player_card.dart';
 import '../../widgets/story_player/story_canvas_view.dart';
+import '../../widgets/story_player/story_fullscreen_subtitle_bar.dart';
 import '../../widgets/story_player/story_header_bar.dart';
 import '../../widgets/story_player/story_player_bottom_bar.dart';
 import '../../widgets/story_player/story_quiz_tab.dart';
@@ -26,8 +28,8 @@ export '../../widgets/story_player/story_tab_bar.dart' show StoryPlayerTab;
 export 'story_player_controller.dart';
 export 'story_player_styles.dart';
 
-/// Trình Đọc Truyện Tương Tác Trẻ Em - Bố cục "Sách Mở 2 Cột" (2-column split layout)
-/// Tối ưu cho màn hình tablet ngang tỉ lệ 16:10 (2560x1600px), hiển thị trọn vẹn trong 1 khung hình (100vh).
+/// TrĂ¬nh Äá»c Truyá»‡n TÆ°Æ¡ng TĂ¡c Tráº» Em - Bá»‘ cá»¥c "SĂ¡ch Má»Ÿ 2 Cá»™t" (2-column split layout)
+/// Tá»‘i Æ°u cho mĂ n hĂ¬nh tablet ngang tá»‰ lá»‡ 16:10 (2560x1600px), hiá»ƒn thá»‹ trá»n váº¹n trong 1 khung hĂ¬nh (100vh).
 class StoryPlayerScreen extends StatefulWidget {
   final AppState appState;
   final Story story;
@@ -48,11 +50,12 @@ class StoryPlayerScreen extends StatefulWidget {
 
 class _StoryPlayerScreenState extends State<StoryPlayerScreen>
     with TickerProviderStateMixin {
-  /// Ẩn tạm thời các Tab Từ Vựng, Đố Vui, Hoạt Hoạ theo yêu cầu (giữ nguyên code dùng lại sau)
+  /// áº¨n táº¡m thá»i cĂ¡c Tab Tá»« Vá»±ng, Äá»‘ Vui, Hoáº¡t Hoáº¡ theo yĂªu cáº§u (giá»¯ nguyĂªn code dĂ¹ng láº¡i sau)
   static const bool _showExtraTabs = false;
 
   late final StoryPlayerController _controller;
   final ScrollController _scrollController = ScrollController();
+  bool _isFullscreen = false;
 
   @override
   void initState() {
@@ -65,8 +68,15 @@ class _StoryPlayerScreenState extends State<StoryPlayerScreen>
       isOriginalTemplate: widget.isOriginalTemplate,
     )..initialize();
 
+    // Äá»“ng bá»™ tá»« vá»±ng bĂ© Ä‘Ă£ há»c tá»« Backend Ä‘á»ƒ tĂ´ xanh chĂ­nh xĂ¡c ngay khi má»Ÿ truyá»‡n
+    widget.appState.ensureLearnedVocabulariesSynced(storyId: widget.story.id);
+    widget.appState.setStoryReadingActive(true);
+
     _controller.onStoryCompleted = () {
       if (!mounted) return;
+      if (_isFullscreen) {
+        setState(() => _isFullscreen = false);
+      }
       StoryFinishedDialog.show(
         context,
         storyTitle: widget.story.title,
@@ -77,6 +87,7 @@ class _StoryPlayerScreenState extends State<StoryPlayerScreen>
 
   @override
   void dispose() {
+    widget.appState.setStoryReadingActive(false);
     _controller.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -87,7 +98,44 @@ class _StoryPlayerScreenState extends State<StoryPlayerScreen>
     KidFriendlyAlert.showToast(context, message: message);
   }
 
+  /// Bấm vào từ vựng: tự động gọi API học từ vựng ngay lập tức và mở bảng xem nghĩa / nghe phát âm
+  Future<void> _openVocabularyDetail(VocabularyTemplate vocab) async {
+    final wasPlaying = _controller.isPlayingAudio;
+    if (wasPlaying) {
+      await _controller.audioService.pauseAudio();
+    }
+
+    // Gọi ngay API ghi nhận bé đã học từ vựng (không cần bấm nút "Bé đã hiểu")
+    _controller.markVocabLearned(vocab.id);
+    widget.appState.markVocabularyLearned(
+      vocab,
+      storyId: widget.story.id,
+      storyTitle: widget.story.title,
+      readingLogId: _controller.activeReadingLogId ?? _controller.readingLogId,
+      currentPage: _controller.currentPageIndex + 1,
+      readDurationSeconds: _controller.totalReadTimeSeconds,
+    );
+
+    if (!mounted) return;
+    await VocabDetailSheet.show(
+      context,
+      vocab: vocab,
+      isLearned: true,
+      onShowToast: _showToast,
+      onInspectVocab: _controller.inspectVocabularyDetail,
+      onListenAudio: (v) => widget.appState.recordVocabularyListen(
+        v,
+        storyId: widget.story.id,
+        storyTitle: widget.story.title,
+      ),
+    );
+    if (wasPlaying && mounted) {
+      await _controller.audioService.resumeAudio();
+    }
+  }
+
   void _openQuizRewardScreen() {
+    _controller.stopAudio();
     _controller.completeReadingSession();
     widget.appState.markStoryCompleted(widget.story.id);
     final storyForQuiz = widget.story.copyWith(
@@ -127,10 +175,10 @@ class _StoryPlayerScreenState extends State<StoryPlayerScreen>
   Widget build(BuildContext context) {
     return AppScreenBackground(
       child: ListenableBuilder(
-        listenable: _controller,
+        listenable: Listenable.merge([_controller, widget.appState]),
         builder: (context, _) {
           if (_controller.isLoadingPages) {
-            return Scaffold(
+          return Scaffold(
               backgroundColor: Colors.transparent,
               appBar: AppBar(
                 backgroundColor: Colors.transparent,
@@ -170,7 +218,7 @@ class _StoryPlayerScreenState extends State<StoryPlayerScreen>
               : widget.story.pages;
 
           if (pages.isEmpty) {
-            return Scaffold(
+          return Scaffold(
               backgroundColor: Colors.transparent,
               appBar: AppBar(
                 backgroundColor: Colors.transparent,
@@ -184,7 +232,7 @@ class _StoryPlayerScreenState extends State<StoryPlayerScreen>
                 child: AppEmptyState(
                   icon: Icons.menu_book_rounded,
                   title: 'Chưa có nội dung cho câu chuyện này',
-                  message: 'Bé hãy thử chọn một cuốn truyện khác trong Thư viện nhé!',
+                  message: 'Đang Mở Cuốn Truyện Kỳ Diệu...',
                   actionLabel: 'Quay Lại',
                   onAction: () => Navigator.of(context).pop(),
                 ),
@@ -201,6 +249,271 @@ class _StoryPlayerScreenState extends State<StoryPlayerScreen>
               ? _controller.allStoryVocabularies.values.toList()
               : _controller.pageVocabularies;
 
+          if (_isFullscreen) {
+            final stageSlots = _controller.buildStageSlotItems(currentPage);
+            final bgMode = currentPage?.backgroundMode ?? 'native';
+            final rawImg = currentPage?.imageUrl ?? '';
+            final effectiveImage = bgMode == 'none'
+                ? ''
+                : ((rawImg.isNotEmpty &&
+                        rawImg.toLowerCase() != 'string' &&
+                        !rawImg.toLowerCase().endsWith('/string') &&
+                        !rawImg
+                            .toLowerCase()
+                            .contains('story-page-default-background') &&
+                        rawImg.toLowerCase() != 'null')
+                    ? rawImg
+                    : ((widget.story.coverUrl.isNotEmpty &&
+                            widget.story.coverUrl.toLowerCase() != 'string' &&
+                            !widget.story.coverUrl
+                                .toLowerCase()
+                                .endsWith('/string'))
+                        ? widget.story.coverUrl
+                        : 'assets/images/Br.png'));
+            final currentPageId = (currentPage?.id ?? '').toLowerCase();
+            final List<VocabularyTemplate> combinedVocabs = [
+              ..._controller.pageVocabularies.where(
+                (v) =>
+                    currentPageId.isEmpty ||
+                    v.storyPageTemplateId.isEmpty ||
+                    v.storyPageTemplateId.toLowerCase() == currentPageId,
+              ),
+              if (currentPage != null && currentPage.vocabularies.isNotEmpty)
+                ...currentPage.vocabularies,
+              ..._controller.allStoryVocabularies.values.where(
+                (v) =>
+                    currentPageId.isEmpty ||
+                    v.storyPageTemplateId.isEmpty ||
+                    v.storyPageTemplateId.toLowerCase() == currentPageId,
+              ),
+            ];
+            final rawContent = (currentPage?.textContent ?? '').trim();
+            final effectiveContent = (rawContent.isNotEmpty &&
+                    rawContent.toLowerCase() != 'string' &&
+                    rawContent.toLowerCase() != 'null')
+                ? rawContent
+                : '';
+            final isLastPage = _controller.currentPageIndex >= pages.length - 1;
+
+            return Scaffold(
+              backgroundColor: Colors.black,
+              body: SafeArea(
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    StoryCanvasView(
+                      key: ValueKey(
+                        'fullscreen-canvas-${currentPage?.id ?? _controller.currentPageIndex}',
+                      ),
+                      imageUrl: effectiveImage,
+                      fallbackImageUrl: widget.story.coverUrl,
+                      backgroundMode: bgMode,
+                      chapterTitle: currentPage?.chapterTitle ??
+                          'Trang ${_controller.currentPageIndex + 1} / ${pages.length}',
+                      category: widget.story.category,
+                      subtitleText: '',
+                      stageSlots: stageSlots,
+                      heroCharacter: widget.appState.heroCharacter,
+                      backgroundScale: currentPage?.backgroundScale ?? 1.0,
+                      backgroundOffsetX: currentPage?.backgroundOffsetX ?? 0.0,
+                      backgroundOffsetY: currentPage?.backgroundOffsetY ?? 0.0,
+                      onBackgroundReady: () =>
+                          _controller.notifyPageBackgroundReady(currentPage),
+                    ),
+
+                    // Thanh Ä‘iá»u khiá»ƒn ná»•i phĂ­a trĂªn
+                    Positioned(
+                      top: 22,
+                      left: 32,
+                      right: 32,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Material(
+                            color: Colors.black.withValues(alpha: 0.65),
+                            borderRadius: BorderRadius.circular(999),
+                            child: InkWell(
+                              onTap: () =>
+                                  setState(() => _isFullscreen = false),
+                              borderRadius: BorderRadius.circular(999),
+                              child: const SizedBox(
+                                height: 44,
+                                child: Padding(
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.fullscreen_exit_rounded,
+                                        color: Colors.white,
+                                        size: 20,
+                                      ),
+                                      SizedBox(width: 6),
+                                      Text(
+                                        'Thu nhỏ',
+                                        style: TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                height: 44,
+                                alignment: Alignment.center,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.black.withValues(alpha: 0.65),
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Text(
+                                  '${_controller.currentPageIndex + 1}/${pages.length}',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              SizedBox(
+                                width: 44,
+                                height: 44,
+                                child: Material(
+                                  color: Colors.black.withValues(alpha: 0.65),
+                                  shape: const CircleBorder(),
+                                  child: IconButton(
+                                    padding: EdgeInsets.zero,
+                                    onPressed: _controller.toggleAudio,
+                                    icon: Icon(
+                                      _controller.isPlayingAudio
+                                          ? Icons.pause_rounded
+                                          : Icons.play_arrow_rounded,
+                                      color: Colors.white,
+                                      size: 24,
+                                    ),
+                                    tooltip: _controller.isPlayingAudio
+                                        ? 'Tạm dừng'
+                                        : 'Nghe kể',
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+
+                    // Phá»¥ Ä‘á» cháº¡y bĂªn dÆ°á»›i (sub cháº¡y theo audio nhÆ° CM) + nĂºt chuyá»ƒn trang
+                    Positioned(
+                      left: 32,
+                      right: 32,
+                      bottom: 24,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          SizedBox(
+                            width: 48,
+                            height: 48,
+                            child: Material(
+                              color: Colors.black.withValues(alpha: 0.65),
+                              shape: const CircleBorder(),
+                              child: IconButton(
+                                padding: EdgeInsets.zero,
+                                onPressed: _controller.currentPageIndex > 0
+                                    ? () => _controller.changePage(
+                                          _controller.currentPageIndex - 1,
+                                          pages,
+                                        )
+                                    : null,
+                                icon: Icon(
+                                  Icons.chevron_left_rounded,
+                                  color: _controller.currentPageIndex > 0
+                                      ? Colors.white
+                                      : Colors.white38,
+                                  size: 30,
+                                ),
+                                tooltip: 'Trang trước',
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 16),
+                          Expanded(
+                            child: Center(
+                              child: StoryFullscreenSubtitleBar(
+                                textContent: effectiveContent,
+                                englishSubtitle: currentPage?.englishSubtitle,
+                                showEnglish: _controller.showEnglish,
+                                audioPosition: _controller.audioPosition,
+                                audioDuration: _controller.audioDuration,
+                                isPlayingAudio: _controller.isPlayingAudio,
+                                vocabularies: combinedVocabs,
+                                learnedVocabIds: {
+                                  ..._controller.learnedVocabIds,
+                                  ...widget.appState.learnedVocabIds,
+                                },
+                                onVocabTap: _openVocabularyDetail,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 16),
+                          SizedBox(
+                            width: 48,
+                            height: 48,
+                            child: Material(
+                              color: isLastPage
+                                  ? const Color(0xFFF59E0B)
+                                  : Colors.black.withValues(alpha: 0.65),
+                              shape: const CircleBorder(),
+                              child: IconButton(
+                                padding: EdgeInsets.zero,
+                                onPressed: isLastPage
+                                    ? () {
+                                        _controller.stopAudio();
+                                        setState(() => _isFullscreen = false);
+                                        _controller.completeReadingSession();
+                                        StoryFinishedDialog.show(
+                                          context,
+                                          storyTitle: widget.story.title,
+                                          onOpenQuizReward: _openQuizRewardScreen,
+                                        );
+                                      }
+                                    : () => _controller.changePage(
+                                          _controller.currentPageIndex + 1,
+                                          pages,
+                                        ),
+                                icon: Icon(
+                                  isLastPage
+                                      ? Icons.check_rounded
+                                      : Icons.chevron_right_rounded,
+                                  color: Colors.white,
+                                  size: 30,
+                                ),
+                                tooltip: isLastPage ? 'Hoàn thành' : 'Trang tiếp',
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
+
           return Scaffold(
             backgroundColor: Colors.transparent,
             body: SafeArea(
@@ -209,12 +522,12 @@ class _StoryPlayerScreenState extends State<StoryPlayerScreen>
                 child: Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(
-                      maxWidth: Responsive.kMaxContentWidth,
+                      maxWidth: 1440,
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        // 1. Thanh Header trên cùng (~62px): "< Thư viện" | Tên truyện + chấm trang "1/5" | "Nhân vật"
+                        // 1. Thanh Header trĂªn cĂ¹ng (~62px): "< ThÆ° viá»‡n" | TĂªn truyá»‡n + cháº¥m trang "1/5" | "NhĂ¢n váº­t"
                         StoryHeaderBar(
                           title: widget.story.title,
                           currentPageIndex: _controller.currentPageIndex,
@@ -248,7 +561,7 @@ class _StoryPlayerScreenState extends State<StoryPlayerScreen>
 
                         const SizedBox(height: 10),
 
-                        // 2. Playful Mode Tab Bar (Ẩn tạm thời theo yêu cầu, giữ nguyên code dùng lại sau)
+                        // 2. Playful Mode Tab Bar (áº¨n táº¡m thá»i theo yĂªu cáº§u, giá»¯ nguyĂªn code dĂ¹ng láº¡i sau)
                         if (_showExtraTabs) ...[
                           StoryTabBar(
                             activeTab: _controller.activeTab,
@@ -259,41 +572,54 @@ class _StoryPlayerScreenState extends State<StoryPlayerScreen>
                           const SizedBox(height: 10),
                         ],
 
-                        // 3. Khu vực nội dung chính (100% chiều cao còn lại, không cuộn toàn màn hình)
+                        // 3. Khu vá»±c ná»™i dung chĂ­nh (100% chiá»u cao cĂ²n láº¡i, khĂ´ng cuá»™n toĂ n mĂ n hĂ¬nh)
                         Expanded(
                           child: _controller.activeTab == StoryPlayerTab.reader
                               ? Row(
                                   crossAxisAlignment: CrossAxisAlignment.stretch,
                                   children: [
-                                    // CỘT TRÁI - CHỦ THỂ CHÍNH (chiếm 60% chiều rộng, cao 100%): Khung ảnh minh họa trang truyện hiển thị đủ 4 góc
+                                    // Cá»˜T TRĂI - CHá»¦ THá»‚ CHĂNH (chiáº¿m 60% chiá»u rá»™ng, cao 100%): Khung áº£nh minh há»a trang truyá»‡n hiá»ƒn thá»‹ Ä‘á»§ 4 gĂ³c
                                     Expanded(
-                                      flex: 60,
+                                      flex: 68,
                                       child: Builder(
                                         builder: (context) {
                                           final stageSlots = _controller
                                               .buildStageSlotItems(currentPage);
-
+                                          final bgMode =
+                                              currentPage?.backgroundMode ??
+                                                  'native';
                                           final rawImg =
                                               currentPage?.imageUrl ?? '';
-                                          final effectiveImage = (rawImg
-                                                      .isNotEmpty &&
-                                                  rawImg.toLowerCase() !=
-                                                      'string' &&
-                                                  !rawImg
-                                                      .toLowerCase()
-                                                      .endsWith('/string') &&
-                                                  rawImg.toLowerCase() != 'null')
-                                              ? rawImg
-                                              : ((widget.story.coverUrl
-                                                          .isNotEmpty &&
-                                                      widget.story.coverUrl
-                                                              .toLowerCase() !=
+                                          final effectiveImage = bgMode == 'none'
+                                              ? ''
+                                              : ((rawImg.isNotEmpty &&
+                                                      rawImg.toLowerCase() !=
                                                           'string' &&
-                                                      !widget.story.coverUrl
+                                                      !rawImg
                                                           .toLowerCase()
-                                                          .endsWith('/string'))
-                                                  ? widget.story.coverUrl
-                                                  : 'assets/images/Br.png');
+                                                          .endsWith(
+                                                            '/string',
+                                                          ) &&
+                                                      !rawImg
+                                                          .toLowerCase()
+                                                          .contains(
+                                                            'story-page-default-background',
+                                                          ) &&
+                                                      rawImg.toLowerCase() !=
+                                                          'null')
+                                                  ? rawImg
+                                                  : ((widget.story.coverUrl
+                                                              .isNotEmpty &&
+                                                          widget.story.coverUrl
+                                                                  .toLowerCase() !=
+                                                              'string' &&
+                                                          !widget.story.coverUrl
+                                                              .toLowerCase()
+                                                              .endsWith(
+                                                                '/string',
+                                                              ))
+                                                      ? widget.story.coverUrl
+                                                      : 'assets/images/Br.png'));
 
                                           return AnimatedSwitcher(
                                             duration: const Duration(
@@ -320,6 +646,9 @@ class _StoryPlayerScreenState extends State<StoryPlayerScreen>
                                                 'canvas-page-${currentPage?.id ?? _controller.currentPageIndex}',
                                               ),
                                               imageUrl: effectiveImage,
+                                              fallbackImageUrl:
+                                                  widget.story.coverUrl,
+                                              backgroundMode: bgMode,
                                               chapterTitle:
                                                   currentPage?.chapterTitle ??
                                                   'Trang ${_controller.currentPageIndex + 1} / ${pages.length}',
@@ -328,23 +657,64 @@ class _StoryPlayerScreenState extends State<StoryPlayerScreen>
                                               stageSlots: stageSlots,
                                               heroCharacter:
                                                   widget.appState.heroCharacter,
+                                              backgroundScale:
+                                                  currentPage?.backgroundScale ??
+                                                      1.0,
+                                              backgroundOffsetX:
+                                                  currentPage?.backgroundOffsetX ??
+                                                      0.0,
+                                              backgroundOffsetY:
+                                                  currentPage?.backgroundOffsetY ??
+                                                      0.0,
+                                              fillContainer: true,
+                                              onBackgroundReady: () =>
+                                                  _controller
+                                                      .notifyPageBackgroundReady(
+                                                    currentPage,
+                                                  ),
+                                              topRightOverlay: Tooltip(
+                                                message: 'Xem toàn màn hình',
+                                                child: Material(
+                                                  color: Colors.black
+                                                      .withValues(alpha: 0.55),
+                                                  shape: const CircleBorder(),
+                                                  child: InkWell(
+                                                    onTap: () => setState(
+                                                      () => _isFullscreen =
+                                                          true,
+                                                    ),
+                                                    customBorder:
+                                                        const CircleBorder(),
+                                                    child: const Padding(
+                                                      padding:
+                                                          EdgeInsets.all(8),
+                                                      child: Icon(
+                                                        Icons
+                                                            .fullscreen_rounded,
+                                                        color: Colors.white,
+                                                        size: 22,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
                                             ),
                                           );
                                         },
                                       ),
                                     ),
 
-                                    // Khoảng cách gap 16px giữa 2 cột
+                                    // Khoáº£ng cĂ¡ch gap 16px giá»¯a 2 cá»™t
                                     const SizedBox(width: 16),
 
-                                    // CỘT PHẢI (chiếm 40% chiều rộng, cao 100%, xếp dọc 3 thành phần không tràn màn hình)
+                                    // Cá»˜T PHáº¢I (chiáº¿m 40% chiá»u rá»™ng, cao 100%, xáº¿p dá»c 3 thĂ nh pháº§n khĂ´ng trĂ n mĂ n hĂ¬nh)
                                     Expanded(
-                                      flex: 40,
+                                      flex: 32,
                                       child: Column(
                                         crossAxisAlignment:
                                             CrossAxisAlignment.stretch,
                                         children: [
-                                          // Phần 1 (~62% chiều cao cột phải): Khung đọc chữ "Góc Đọc Truyện Của Bé"
+                                          // Pháº§n 1 (~62% chiá»u cao cá»™t pháº£i): Khung Ä‘á»c chá»¯ "GĂ³c Äá»c Truyá»‡n Cá»§a BĂ©"
                                           Expanded(
                                             flex: 62,
                                             child: Builder(
@@ -355,7 +725,17 @@ class _StoryPlayerScreenState extends State<StoryPlayerScreen>
                                                 final List<VocabularyTemplate>
                                                 combinedVocabs = [
                                                   ..._controller
-                                                      .pageVocabularies,
+                                                      .pageVocabularies
+                                                      .where(
+                                                        (v) =>
+                                                            currentPageId
+                                                                .isEmpty ||
+                                                            v.storyPageTemplateId
+                                                                .isEmpty ||
+                                                            v.storyPageTemplateId
+                                                                    .toLowerCase() ==
+                                                                currentPageId,
+                                                      ),
                                                   if (currentPage != null &&
                                                       currentPage
                                                           .vocabularies
@@ -408,8 +788,9 @@ class _StoryPlayerScreenState extends State<StoryPlayerScreen>
                                                     dedupMap.values.toList();
 
                                                 final rawContent =
-                                                    currentPage?.textContent ??
-                                                    '';
+                                                    (currentPage?.textContent ??
+                                                            '')
+                                                        .trim();
                                                 final effectiveContent =
                                                     (rawContent.isNotEmpty &&
                                                         rawContent
@@ -419,7 +800,7 @@ class _StoryPlayerScreenState extends State<StoryPlayerScreen>
                                                                 .toLowerCase() !=
                                                             'null')
                                                     ? rawContent
-                                                    : 'Trang ${_controller.currentPageIndex + 1}: Bé hãy cùng khám phá câu chuyện "${widget.story.title}" thật kỳ diệu nhé!';
+                                                    : '';
 
                                                 return StoryTextCard(
                                                   textContent: effectiveContent,
@@ -445,51 +826,8 @@ class _StoryPlayerScreenState extends State<StoryPlayerScreen>
                                                     ..._controller.learnedVocabIds,
                                                     ...widget.appState.learnedVocabIds,
                                                   },
-                                                  onVocabTap: (vocab) async {
-                                                    final wasPlaying =
-                                                        _controller
-                                                            .isPlayingAudio;
-                                                    if (wasPlaying) {
-                                                      await _controller
-                                                          .audioService
-                                                          .pauseAudio();
-                                                    }
-                                                    if (!context.mounted) return;
-                                                    final isLearned = _controller
-                                                            .learnedVocabIds
-                                                            .contains(vocab.id) ||
-                                                        widget.appState
-                                                            .learnedVocabIds
-                                                            .contains(vocab.id) ||
-                                                        widget.appState
-                                                            .learnedVocabIds
-                                                            .contains(vocab.word.toLowerCase());
-                                                    await VocabDetailSheet.show(
-                                                      context,
-                                                      vocab: vocab,
-                                                      isLearned: isLearned,
-                                                      onMarkLearned: () {
-                                                        _controller.markVocabLearned(vocab.id);
-                                                        widget.appState.markVocabularyLearned(
-                                                          vocab,
-                                                          storyId: widget.story.id,
-                                                          storyTitle: widget.story.title,
-                                                          readingLogId: _controller.activeReadingLogId ??
-                                                              _controller.readingLogId,
-                                                          currentPage: _controller.currentPageIndex + 1,
-                                                          readDurationSeconds: _controller.totalReadTimeSeconds,
-                                                        );
-                                                      },
-                                                      onShowToast: _showToast,
-                                                      onInspectVocab: _controller
-                                                          .inspectVocabularyDetail,
-                                                    );
-                                                    if (wasPlaying) {
-                                                      await _controller
-                                                          .audioService
-                                                          .resumeAudio();
-                                                    }
-                                                  },
+                                                  onVocabTap:
+                                                      _openVocabularyDetail,
                                                 );
                                               },
                                             ),
@@ -497,7 +835,7 @@ class _StoryPlayerScreenState extends State<StoryPlayerScreen>
 
                                           const SizedBox(height: 10),
 
-                                          // Phần 2 (~18% chiều cao cột phải): Thanh điều khiển Audio thu gọn (1 hàng)
+                                          // Pháº§n 2 (~18% chiá»u cao cá»™t pháº£i): Thanh Ä‘iá»u khiá»ƒn Audio thu gá»n (1 hĂ ng)
                                           Expanded(
                                             flex: 18,
                                             child: StoryAudioPlayerCard(
@@ -525,7 +863,7 @@ class _StoryPlayerScreenState extends State<StoryPlayerScreen>
 
                                           const SizedBox(height: 10),
 
-                                          // Phần 3 (~16% chiều cao cột phải): Cụm nút chuyển trang ghim ở đáy
+                                          // Pháº§n 3 (~16% chiá»u cao cá»™t pháº£i): Cá»¥m nĂºt chuyá»ƒn trang ghim á»Ÿ Ä‘Ă¡y
                                           Expanded(
                                             flex: 16,
                                             child: StoryPlayerBottomBar(
@@ -552,6 +890,7 @@ class _StoryPlayerScreenState extends State<StoryPlayerScreen>
                                                     pages,
                                                   ),
                                               onFinishStory: () {
+                                                _controller.stopAudio();
                                                 _controller
                                                     .completeReadingSession();
                                                 StoryFinishedDialog.show(
@@ -583,37 +922,7 @@ class _StoryPlayerScreenState extends State<StoryPlayerScreen>
                                           isLoading: _controller
                                               .isLoadingVocabularies,
                                           storyTitle: widget.story.title,
-                                          onVocabTap: (vocab) {
-                                            final isLearned = _controller
-                                                    .learnedVocabIds
-                                                    .contains(vocab.id) ||
-                                                widget.appState
-                                                    .learnedVocabIds
-                                                    .contains(vocab.id) ||
-                                                widget.appState
-                                                    .learnedVocabIds
-                                                    .contains(vocab.word.toLowerCase());
-                                            VocabDetailSheet.show(
-                                              context,
-                                              vocab: vocab,
-                                              isLearned: isLearned,
-                                              onMarkLearned: () {
-                                                _controller.markVocabLearned(vocab.id);
-                                                widget.appState.markVocabularyLearned(
-                                                  vocab,
-                                                  storyId: widget.story.id,
-                                                  storyTitle: widget.story.title,
-                                                  readingLogId: _controller.activeReadingLogId ??
-                                                      _controller.readingLogId,
-                                                  currentPage: _controller.currentPageIndex + 1,
-                                                  readDurationSeconds: _controller.totalReadTimeSeconds,
-                                                );
-                                              },
-                                              onShowToast: _showToast,
-                                              onInspectVocab: _controller
-                                                  .inspectVocabularyDetail,
-                                            );
-                                          },
+                                          onVocabTap: _openVocabularyDetail,
                                           onBackToReader: () => _controller
                                               .setActiveTab(
                                                 StoryPlayerTab.reader,

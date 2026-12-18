@@ -20,77 +20,65 @@ class LibraryHeaderCard extends StatelessWidget {
     final avatar = avatarAsset ?? 'assets/images/child-avatars/child-01.png';
 
     return Container(
-      padding: const EdgeInsets.all(14),
+      constraints: const BoxConstraints(minHeight: 74),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: LibraryStyles.headerCardDecoration,
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Row(
-            children: [
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  color: AppColors.primaryFixed,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: AppColors.outline,
-                    width: 1.0,
-                  ),
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(16),
-                  child: avatar.startsWith('http')
-                      ? Image.network(
-                          avatar,
-                          width: 48,
-                          height: 48,
-                          fit: BoxFit.contain,
-                          errorBuilder: (_, _, _) => const Icon(
-                            Icons.menu_book_rounded,
-                            color: AppColors.primary,
-                            size: 28,
-                          ),
-                        )
-                      : Image.asset(
-                          avatar,
-                          width: 48,
-                          height: 48,
-                          fit: BoxFit.contain,
-                          errorBuilder: (_, _, _) => const Icon(
-                            Icons.menu_book_rounded,
-                            color: AppColors.primary,
-                            size: 28,
-                          ),
-                        ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'THƯ VIỆN CÂU CHUYỆN',
-                    style: AppTypography.labelSm(
-                      color: AppColors.primaryDark,
+          Expanded(
+            child: Row(
+              children: [
+                Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    color: AppColors.primaryFixed,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: const Color(0xFFFCD34D),
+                      width: 1.8,
                     ),
                   ),
-                  const SizedBox(height: 2),
-                  Text(
+                  child: ClipOval(
+                    child: avatar.startsWith('http')
+                        ? Image.network(
+                            avatar,
+                            width: 48,
+                            height: 48,
+                            fit: BoxFit.contain,
+                            errorBuilder: (_, _, _) => const Icon(
+                              Icons.menu_book_rounded,
+                              color: AppColors.primary,
+                              size: 26,
+                            ),
+                          )
+                        : Image.asset(
+                            avatar,
+                            width: 48,
+                            height: 48,
+                            fit: BoxFit.contain,
+                            errorBuilder: (_, _, _) => const Icon(
+                              Icons.menu_book_rounded,
+                              color: AppColors.primary,
+                              size: 26,
+                            ),
+                          ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
                     'Kho Truyện Của Bé',
                     style: AppTypography.headlineSm(
                       color: AppColors.onSurface,
-                    ),
+                    ).copyWith(fontWeight: FontWeight.w900, fontSize: 18),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                  Text(
-                    '$totalStories câu chuyện bổ ích',
-                    style: AppTypography.bodySm(
-                      color: AppColors.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
-            ],
+                ),
+              ],
+            ),
           ),
           IconButton(
             onPressed: onRefresh,

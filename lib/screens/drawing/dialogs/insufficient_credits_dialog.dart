@@ -170,7 +170,7 @@ class _InsufficientCreditsDialogState extends State<InsufficientCreditsDialog>
                 SizedBox(width: 8),
                 Flexible(
                   child: Text(
-                    'Ba Mẹ Ơi, Cần Thêm Credits!',
+                    'Chưa Đủ Credits Để Biến Hình!',
                     style: TextStyle(
                       fontSize: 19,
                       fontWeight: FontWeight.w900,
@@ -198,8 +198,9 @@ class _InsufficientCreditsDialogState extends State<InsufficientCreditsDialog>
                     textAlign: TextAlign.center,
                     text: TextSpan(
                       style: const TextStyle(
-                        color: Color(0xFF4B5563),
-                        fontSize: 13.5,
+                        color: Color(0xFF1F2937),
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
                         height: 1.55,
                       ),
                       children: [
@@ -211,18 +212,15 @@ class _InsufficientCreditsDialogState extends State<InsufficientCreditsDialog>
                             color: Color(0xFFD97706),
                           ),
                         ),
-                        const TextSpan(text: ', số dư hiện tại của Ba Mẹ là '),
+                        const TextSpan(text: ', số dư hiện tại là '),
                         TextSpan(
                           text: '${widget.currentCredits} credits',
                           style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFF4B5563),
+                            fontWeight: FontWeight.w900,
+                            color: Color(0xFF111827),
                           ),
                         ),
-                        const TextSpan(
-                          text:
-                              '.\n\nBé hãy nhờ Ba Mẹ nạp thêm gói credits để bút thần tiếp tục thổi hồn 3D cho các bức vẽ nhé!',
-                        ),
+                        const TextSpan(text: '.'),
                       ],
                     ),
                   ),

@@ -456,6 +456,16 @@ class _StoryTextCardState extends State<StoryTextCard>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (paragraphs.isEmpty)
+                    Text(
+                      'Trang này chưa có lời kể.',
+                      style: TextStyle(
+                        fontSize: baseFontSize - 2,
+                        height: 1.6,
+                        fontStyle: FontStyle.italic,
+                        color: AppColors.onSurfaceVariant,
+                      ),
+                    ),
                   for (int pIdx = 0; pIdx < paragraphs.length; pIdx++) ...[
                     if (pIdx > 0) const SizedBox(height: 12),
                     Builder(
@@ -476,7 +486,7 @@ class _StoryTextCardState extends State<StoryTextCard>
                               final bool isPast =
                                   isReadAlongActive && progress >= seg.endPct;
 
-                              // Từ vựng quan trọng: hiển thị chữ đen gạch chân rõ nét, sau khi học chuyển sang màu xanh lá
+                              // Từ vựng quan trọng: hiển thị dạng highlight nổi bật (không gạch chân), sau khi học chuyển sang highlight xanh lá
                               if (seg.isVocab) {
                                 final vocabItem = seg.vocab!;
                                 final isVocabLearned = widget.learnedVocabIds
@@ -487,6 +497,21 @@ class _StoryTextCardState extends State<StoryTextCard>
                                     widget.learnedVocabIds.contains(
                                       vocabItem.word.trim().toLowerCase(),
                                     );
+                                final Color highlightBg = isHighlightActive
+                                    ? const Color(0xFFFEF08A)
+                                    : (isVocabLearned
+                                        ? const Color(0xFFDCFCE7)
+                                        : const Color(0xFFFFEDD5));
+                                final Color highlightBorder = isHighlightActive
+                                    ? const Color(0xFFF59E0B)
+                                    : (isVocabLearned
+                                        ? const Color(0xFF4ADE80)
+                                        : const Color(0xFFFB923C));
+                                final Color vocabTextColor = isHighlightActive
+                                    ? const Color(0xFF78350F)
+                                    : (isVocabLearned
+                                        ? const Color(0xFF15803D)
+                                        : const Color(0xFF9A3412));
                                 return TextSpan(
                                   children: [
                                     WidgetSpan(
@@ -499,30 +524,30 @@ class _StoryTextCardState extends State<StoryTextCard>
                                             widget.onVocabTap!(vocabItem);
                                           }
                                         },
-                                        child: Text(
-                                          seg.text,
-                                          style: TextStyle(
-                                            fontSize: baseFontSize,
-                                            height: 1.6,
-                                            fontWeight: FontWeight.w800,
-                                            color: isVocabLearned
-                                                ? const Color(0xFF16A34A)
-                                                : (isHighlightActive
-                                                    ? const Color(0xFF78350F)
-                                                    : (isReadAlongActive && !isPast
-                                                        ? AppColors.onSurface.withValues(alpha: 0.65)
-                                                        : AppColors.onSurface)),
-                                            backgroundColor: isHighlightActive
-                                                ? const Color(0xFFFEF08A)
-                                                : Colors.transparent,
-                                            decoration: TextDecoration.underline,
-                                            decorationColor: isVocabLearned
-                                                ? const Color(0xFF16A34A)
-                                                : (isHighlightActive
-                                                    ? const Color(0xFFB45309)
-                                                    : const Color(0xFFEA580C)),
-                                            decorationThickness: 4.0,
-                                            letterSpacing: 0.2,
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 6,
+                                            vertical: 1,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: highlightBg,
+                                            borderRadius:
+                                                BorderRadius.circular(8),
+                                            border: Border.all(
+                                              color: highlightBorder,
+                                              width: 1.2,
+                                            ),
+                                          ),
+                                          child: Text(
+                                            seg.text,
+                                            style: TextStyle(
+                                              fontSize: baseFontSize,
+                                              height: 1.35,
+                                              fontWeight: FontWeight.w800,
+                                              color: vocabTextColor,
+                                              decoration: TextDecoration.none,
+                                              letterSpacing: 0.2,
+                                            ),
                                           ),
                                         ),
                                       ),

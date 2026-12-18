@@ -26,9 +26,14 @@ class StoryVocabularyTab extends StatelessWidget {
     this.onOpenAnimationControls,
   });
 
+  bool _isLearned(VocabularyTemplate v) {
+    return learnedVocabIds.contains(v.id) ||
+        learnedVocabIds.contains(v.id.toLowerCase());
+  }
+
   @override
   Widget build(BuildContext context) {
-    final learnedCount = vocabList.where((v) => learnedVocabIds.contains(v.id)).length;
+    final learnedCount = vocabList.where(_isLearned).length;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -117,7 +122,7 @@ class StoryVocabularyTab extends StatelessWidget {
                   color: AppColors.surfaceContainerLowest,
                   borderRadius: BorderRadius.circular(18),
                   border: Border.all(
-                    color: learnedVocabIds.contains(vocab.id)
+                    color: _isLearned(vocab)
                         ? const Color(0xFF86EFAC)
                         : const Color(0xFFE2E8F0),
                     width: 1.5,
@@ -136,18 +141,18 @@ class StoryVocabularyTab extends StatelessWidget {
                       width: 42,
                       height: 42,
                       decoration: BoxDecoration(
-                        color: learnedVocabIds.contains(vocab.id)
+                        color: _isLearned(vocab)
                             ? const Color(0xFFD1FAE5)
                             : AppColors.surfaceContainerLow,
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Center(
                         child: Icon(
-                          learnedVocabIds.contains(vocab.id)
+                          _isLearned(vocab)
                               ? Icons.check_circle_rounded
                               : Icons.menu_book_rounded,
                           size: 22,
-                          color: learnedVocabIds.contains(vocab.id)
+                          color: _isLearned(vocab)
                               ? const Color(0xFF059669)
                               : AppColors.primary,
                         ),

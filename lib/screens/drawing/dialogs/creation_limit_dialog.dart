@@ -189,10 +189,11 @@ class _CreationLimitDialogState extends State<CreationLimitDialog>
               ),
               child: const Text(
                 'Bé yêu ơi, hôm nay bé đã dùng hết số lượt tạo nhân vật mới rồi!\n\n'
-                'Bé hãy cùng các bạn nhỏ 3D đã vẽ bước vào những câu chuyện kỳ diệu nhé. Ngày mai bút thần sẽ nạp đầy phép thuật để bé tạo tiếp bạn mới!',
+                'Bé hãy cùng các bạn nhỏ đã vẽ bước vào những câu chuyện kỳ diệu nhé. Ngày mai bút thần sẽ nạp đầy phép thuật để bé tạo tiếp bạn mới!',
                 style: TextStyle(
-                  color: Color(0xFF4B5563),
-                  fontSize: 13.5,
+                  color: Color(0xFF1F2937),
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
                   height: 1.55,
                 ),
                 textAlign: TextAlign.center,

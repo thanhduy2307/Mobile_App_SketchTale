@@ -38,18 +38,18 @@ class LibraryController extends ChangeNotifier {
   }
 
   List<StoryTemplate> getFilteredTemplates(AppState state) {
-    // Chỉ lấy truyện có status = 2 và parent allow (BE sẽ bổ sung sau)
+    if (state.selectedCategory == recommendedCategory) {
+      // Áp dụng 3 tầng lọc: Allowed themes -> Độ tuổi (ageGroup) -> Flex (linh hoạt)
+      return state.recommendedStoryTemplates;
+    }
+
+    // Chỉ lấy truyện có status = 2 và parent allow
     List<StoryTemplate> templates = state.storyTemplates
         .where(isStoryAllowedInLibrary)
         .toList();
 
-    if (state.selectedCategory == recommendedCategory) {
-      // 1. Lọc theo độ tuổi phù hợp của bé (ẩn nhãn độ tuổi trên UI)
-      templates = templates
-          .where((t) => t.ageGroup == state.currentChildAgeGroup)
-          .toList();
-    } else if (state.selectedCategory != 'Tất Cả') {
-      // 2. Lọc theo chủ đề giáo dục
+    if (state.selectedCategory != 'Tất Cả') {
+      // Lọc theo chủ đề giáo dục được chọn
       templates = templates.where((t) {
         final themeName = t.educationTheme?.name ?? '';
         final displayName = t.educationTheme?.displayName ?? '';
@@ -58,7 +58,7 @@ class LibraryController extends ChangeNotifier {
       }).toList();
     }
 
-    // 3. Ưu tiên độ tuổi đúng lên đầu
+    // Ưu tiên độ tuổi đúng lên đầu
     final targetAge = state.currentChildAgeGroup;
     templates.sort((a, b) {
       final aMatch = (a.ageGroup == targetAge) ? 0 : 1;

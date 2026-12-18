@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../models/models.dart';
 import '../../state/app_state.dart';
+import '../collection/dialogs/completed_story_quiz_preview_sheet.dart';
 import '../story_player/story_player_screen.dart';
 
 /// Logic & Controller cho HomeScreen
@@ -46,23 +47,36 @@ class HomeController {
 
     appState.setCurrentStory(activeStory);
 
-    // Navigate immediately without blocking on network (<50ms response)
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => StoryPlayerScreen(
-          appState: appState,
-          story: activeStory,
+    void launchPlayer() {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => StoryPlayerScreen(
+            appState: appState,
+            story: activeStory,
+          ),
         ),
-      ),
-    ).then((_) {
-      _isOpeningStory = false;
-    });
+      ).then((_) {
+        _isOpeningStory = false;
+      });
+    }
 
     // Asynchronously fetch latest remote template pages in background if needed
     if (template.id.isNotEmpty &&
         (template.pages.isEmpty ||
             template.pages.length < template.totalPageNumbers)) {
       appState.loadStoryTemplatePages(template);
+    }
+
+    if (appState.isStoryCompleted(activeStory.id)) {
+      _isOpeningStory = false;
+      CompletedStoryQuizPreviewSheet.show(
+        context,
+        story: activeStory,
+        appState: appState,
+        onEnterStory: launchPlayer,
+      );
+    } else {
+      launchPlayer();
     }
   }
 

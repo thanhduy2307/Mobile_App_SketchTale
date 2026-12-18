@@ -19,78 +19,120 @@ class CompletedStoryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.surfaceContainerLowest,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: AppColors.outlineVariant.withValues(alpha: 0.3),
-        ),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0xFFE4E2DD),
-            offset: Offset(0, 3),
-            blurRadius: 4,
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onReplay,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: AppColors.surfaceContainerLowest,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: AppColors.outlineVariant.withValues(alpha: 0.3),
           ),
-        ],
-      ),
-      child: Row(
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(14),
-            child: Image.network(
-              imageUrl,
-              width: 72,
-              height: 72,
-              fit: BoxFit.cover,
-              loadingBuilder: appImageLoadingBuilder,
-              errorBuilder: (_, _, _) => Container(
-                width: 72,
-                height: 72,
-                color: AppColors.primaryContainer,
-              ),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0xFFE4E2DD),
+              offset: Offset(0, 3),
+              blurRadius: 4,
             ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          ],
+        ),
+        child: Row(
+          children: [
+            Stack(
+              clipBehavior: Clip.none,
               children: [
-                Text(
-                  'Hoàn thành 100%',
-                  style: AppTypography.labelSm(color: AppColors.primary),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(14),
+                  child: Image.network(
+                    imageUrl,
+                    width: 72,
+                    height: 72,
+                    fit: BoxFit.cover,
+                    loadingBuilder: appImageLoadingBuilder,
+                    errorBuilder: (_, _, _) => Container(
+                      width: 72,
+                      height: 72,
+                      color: AppColors.primaryContainer,
+                    ),
+                  ),
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  title,
-                  style: AppTypography.headlineSm(color: AppColors.onSurface),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                Text(
-                  'Tranh vẽ bởi: $artist',
-                  style: AppTypography.bodySm(color: AppColors.onSurfaceVariant),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                Positioned(
+                  right: -5,
+                  top: -5,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      shape: BoxShape.circle,
+                      boxShadow: const [
+                        BoxShadow(
+                          color: Colors.black12,
+                          blurRadius: 4,
+                        ),
+                      ],
+                    ),
+                    child: const Icon(
+                      Icons.check_circle_rounded,
+                      color: Color(0xFF16A34A),
+                      size: 22,
+                    ),
+                  ),
                 ),
               ],
             ),
-          ),
-          ChunkyIconButton(
-            size: 38,
-            borderDepth: 2,
-            backgroundColor: AppColors.surfaceContainerHigh,
-            borderColor: AppColors.outlineVariant,
-            icon: const Icon(
-              Icons.replay_rounded,
-              size: 20,
-              color: AppColors.onSurface,
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.check_circle_rounded,
+                        size: 14,
+                        color: Color(0xFF16A34A),
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        'Hoàn thành 100%',
+                        style: AppTypography.labelSm(
+                          color: const Color(0xFF15803D),
+                        ).copyWith(fontWeight: FontWeight.w800),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    title,
+                    style: AppTypography.headlineSm(color: AppColors.onSurface),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  Text(
+                    'Tranh vẽ bởi: $artist',
+                    style: AppTypography.bodySm(color: AppColors.onSurfaceVariant),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
             ),
-            onPressed: onReplay,
-          ),
-        ],
+            ChunkyIconButton(
+              size: 38,
+              borderDepth: 2,
+              backgroundColor: AppColors.surfaceContainerHigh,
+              borderColor: AppColors.outlineVariant,
+              icon: const Icon(
+                Icons.quiz_outlined,
+                size: 19,
+                color: AppColors.onSurface,
+              ),
+              onPressed: onReplay,
+            ),
+          ],
+        ),
       ),
     );
   }

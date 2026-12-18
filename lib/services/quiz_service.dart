@@ -160,6 +160,12 @@ class QuizService {
         }
       }
 
+      if (kDebugMode) {
+        debugPrint(
+          '[QuizService] GET $url -> ${response.statusCode} (len=${response.body.length})',
+        );
+      }
+
       if (response.statusCode >= 200 && response.statusCode < 300) {
         final decoded = jsonDecode(response.body);
         final list = (decoded is Map<String, dynamic> && decoded['data'] is List)

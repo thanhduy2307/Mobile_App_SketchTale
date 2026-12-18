@@ -16,7 +16,7 @@ class HomeCreationGates extends StatelessWidget {
   });
 
   Widget _buildDrawGateCard() {
-    final imageSize = isTablet ? 124.0 : 100.0;
+    final imageSize = isTablet ? 148.0 : 96.0;
 
     return MouseRegion(
       cursor: SystemMouseCursors.click,
@@ -24,11 +24,11 @@ class HomeCreationGates extends StatelessWidget {
         onTap: onOpenDrawing,
         child: Container(
           constraints: BoxConstraints(
-            minHeight: isTablet ? 220 : 180,
+            minHeight: isTablet ? 256 : 172,
           ),
           padding: EdgeInsets.symmetric(
-            horizontal: isTablet ? 16 : 14,
-            vertical: isTablet ? 18 : 16,
+            horizontal: isTablet ? 20 : 14,
+            vertical: isTablet ? 22 : 14,
           ),
           decoration: HomeStyles.drawGateCardDecoration,
           child: Row(
@@ -64,7 +64,7 @@ class HomeCreationGates extends StatelessWidget {
                   ),
                 ),
               ),
-              SizedBox(width: isTablet ? 16 : 12),
+              SizedBox(width: isTablet ? 18 : 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -109,7 +109,7 @@ class HomeCreationGates extends StatelessWidget {
                         ),
                       ),
                     ),
-                    SizedBox(height: isTablet ? 8 : 6),
+                    SizedBox(height: isTablet ? 10 : 6),
                     Text(
                       'Bé Vẽ Tranh & Hóa Thân',
                       maxLines: 1,
@@ -118,30 +118,30 @@ class HomeCreationGates extends StatelessWidget {
                         color: AppColors.onSurface,
                       ).copyWith(
                         fontWeight: FontWeight.w900,
-                        fontSize: isTablet ? 20 : 18,
+                        fontSize: isTablet ? 21.5 : 17,
                       ),
                     ),
-                    SizedBox(height: isTablet ? 6 : 4),
+                    SizedBox(height: isTablet ? 8 : 4),
                     Text(
                       'Biến nét vẽ thành nhân vật và bước vào thế giới truyện tranh kỳ diệu',
                       style: AppTypography.bodySm(
                         color: AppColors.onSurfaceVariant,
                       ).copyWith(
-                        fontSize: isTablet ? 13.5 : 12.0,
-                        height: 1.35,
+                        fontSize: isTablet ? 14.5 : 12.5,
+                        height: 1.4,
                       ),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    SizedBox(height: isTablet ? 14 : 10),
+                    SizedBox(height: isTablet ? 18 : 12),
                     SizedBox(
                       width: double.infinity,
                       child: Squishy3DButton.primary(
                         onPressed: onOpenDrawing,
-                        height: isTablet ? 48 : 44,
+                        height: isTablet ? 50 : 42,
                         depth: 4.0,
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
+                          horizontal: 14,
                           vertical: 8,
                         ),
                         child: FittedBox(
@@ -151,7 +151,7 @@ class HomeCreationGates extends StatelessWidget {
                             children: [
                               const Icon(
                                 Icons.palette_rounded,
-                                size: 18,
+                                size: 19,
                                 color: AppColors.onPrimary,
                               ),
                               const SizedBox(width: 6),
@@ -159,9 +159,9 @@ class HomeCreationGates extends StatelessWidget {
                                 'VẼ TRANH NGAY',
                                 style: TextStyle(
                                   fontWeight: FontWeight.w900,
-                                  fontSize: isTablet ? 14.5 : 13.5,
+                                  fontSize: isTablet ? 14.5 : 13.0,
                                   color: AppColors.onPrimary,
-                                  letterSpacing: 0.5,
+                                  letterSpacing: 0.4,
                                 ),
                               ),
                             ],
@@ -180,7 +180,7 @@ class HomeCreationGates extends StatelessWidget {
   }
 
   Widget _buildStoryGateCard() {
-    final imageSize = isTablet ? 124.0 : 100.0;
+    final imageSize = isTablet ? 148.0 : 96.0;
 
     return MouseRegion(
       cursor: SystemMouseCursors.click,
@@ -188,11 +188,11 @@ class HomeCreationGates extends StatelessWidget {
         onTap: onOpenLibrary,
         child: Container(
           constraints: BoxConstraints(
-            minHeight: isTablet ? 220 : 180,
+            minHeight: isTablet ? 256 : 172,
           ),
           padding: EdgeInsets.symmetric(
-            horizontal: isTablet ? 16 : 14,
-            vertical: isTablet ? 18 : 16,
+            horizontal: isTablet ? 20 : 14,
+            vertical: isTablet ? 22 : 14,
           ),
           decoration: HomeStyles.storyGateCardDecoration,
           child: Row(
@@ -228,7 +228,7 @@ class HomeCreationGates extends StatelessWidget {
                   ),
                 ),
               ),
-              SizedBox(width: isTablet ? 16 : 12),
+              SizedBox(width: isTablet ? 18 : 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -273,7 +273,7 @@ class HomeCreationGates extends StatelessWidget {
                         ),
                       ),
                     ),
-                    SizedBox(height: isTablet ? 8 : 6),
+                    SizedBox(height: isTablet ? 10 : 6),
                     Text(
                       'Mở Một Câu Chuyện',
                       maxLines: 1,
@@ -282,30 +282,30 @@ class HomeCreationGates extends StatelessWidget {
                         color: AppColors.onSurface,
                       ).copyWith(
                         fontWeight: FontWeight.w900,
-                        fontSize: isTablet ? 20 : 18,
+                        fontSize: isTablet ? 21.5 : 17,
                       ),
                     ),
-                    SizedBox(height: isTablet ? 6 : 4),
+                    SizedBox(height: isTablet ? 8 : 4),
                     Text(
                       'Khám phá thế giới cổ tích kỳ diệu cùng giọng đọc ấm áp và truyền cảm',
                       style: AppTypography.bodySm(
                         color: AppColors.onSurfaceVariant,
                       ).copyWith(
-                        fontSize: isTablet ? 13.5 : 12.0,
-                        height: 1.35,
+                        fontSize: isTablet ? 14.5 : 12.5,
+                        height: 1.4,
                       ),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    SizedBox(height: isTablet ? 14 : 10),
+                    SizedBox(height: isTablet ? 18 : 12),
                     SizedBox(
                       width: double.infinity,
                       child: Squishy3DButton.cyan(
                         onPressed: onOpenLibrary,
-                        height: isTablet ? 48 : 44,
+                        height: isTablet ? 50 : 42,
                         depth: 4.0,
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
+                          horizontal: 14,
                           vertical: 8,
                         ),
                         child: FittedBox(
@@ -315,7 +315,7 @@ class HomeCreationGates extends StatelessWidget {
                             children: [
                               const Icon(
                                 Icons.menu_book_rounded,
-                                size: 18,
+                                size: 19,
                                 color: AppColors.onSurface,
                               ),
                               const SizedBox(width: 6),
@@ -323,9 +323,9 @@ class HomeCreationGates extends StatelessWidget {
                                 'MỞ THƯ VIỆN',
                                 style: TextStyle(
                                   fontWeight: FontWeight.w900,
-                                  fontSize: isTablet ? 14.5 : 13.5,
+                                  fontSize: isTablet ? 14.5 : 13.0,
                                   color: AppColors.onSurface,
-                                  letterSpacing: 0.5,
+                                  letterSpacing: 0.4,
                                 ),
                               ),
                             ],
@@ -352,17 +352,17 @@ class HomeCreationGates extends StatelessWidget {
           'Không Gian Sáng Tạo',
           style: AppTypography.headlineLg(color: AppColors.onSurface).copyWith(
             fontWeight: FontWeight.w900,
-            fontSize: isTablet ? 23 : 20,
+            fontSize: isTablet ? 21 : 18,
           ),
         ),
-        SizedBox(height: isTablet ? 10 : 8),
+        const SizedBox(height: 12),
         if (isTablet)
           IntrinsicHeight(
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Expanded(child: _buildDrawGateCard()),
-                const SizedBox(width: 18),
+                const SizedBox(width: 16),
                 Expanded(child: _buildStoryGateCard()),
               ],
             ),
@@ -371,7 +371,7 @@ class HomeCreationGates extends StatelessWidget {
           Column(
             children: [
               _buildDrawGateCard(),
-              const SizedBox(height: 14),
+              const SizedBox(height: 12),
               _buildStoryGateCard(),
             ],
           ),

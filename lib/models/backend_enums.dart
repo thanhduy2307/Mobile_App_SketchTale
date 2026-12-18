@@ -105,24 +105,41 @@ enum CharacterStatus {
       return value;
     }
     if (value is num) {
-      return fromInt(value.toInt());
+      final v = value.toInt();
+      switch (v) {
+        case 0:
+          return CharacterStatus.preview;
+        case 1:
+          return CharacterStatus.pending;
+        case 2:
+          return CharacterStatus.approved;
+        case 3:
+          return CharacterStatus.rejected;
+        case 4:
+          return CharacterStatus.hidden;
+        default:
+          return CharacterStatus.approved;
+      }
     }
     if (value is String) {
       final str = value.trim().toLowerCase();
       switch (str) {
         case 'preview':
+        case 'draft':
         case '0':
           return CharacterStatus.preview;
         case 'pending':
         case '1':
           return CharacterStatus.pending;
         case 'approved':
+        case 'active':
         case '2':
           return CharacterStatus.approved;
         case 'rejected':
         case '3':
           return CharacterStatus.rejected;
         case 'hidden':
+        case 'inactive':
         case '4':
           return CharacterStatus.hidden;
       }
@@ -350,5 +367,67 @@ enum CreditActionType {
       return CreditActionType.values[value];
     }
     return CreditActionType.imageClassification;
+  }
+}
+
+enum CharTypeCategory {
+  animal, // 0
+  vehicle, // 1
+  human, // 2
+  fantasy, // 3
+  natureAndObject; // 4
+
+  static CharTypeCategory? fromValue(dynamic value) {
+    if (value == null) return null;
+    if (value is CharTypeCategory) return value;
+    if (value is num) {
+      final idx = value.toInt();
+      if (idx >= 0 && idx < CharTypeCategory.values.length) {
+        return CharTypeCategory.values[idx];
+      }
+      return null;
+    }
+    final str = value.toString().trim().toLowerCase();
+    if (str.isEmpty || str == 'null') return null;
+    switch (str) {
+      case '0':
+      case 'animal':
+        return CharTypeCategory.animal;
+      case '1':
+      case 'vehicle':
+        return CharTypeCategory.vehicle;
+      case '2':
+      case 'human':
+        return CharTypeCategory.human;
+      case '3':
+      case 'fantasy':
+        return CharTypeCategory.fantasy;
+      case '4':
+      case 'natureandobject':
+      case 'nature_and_object':
+        return CharTypeCategory.natureAndObject;
+    }
+    final parsed = int.tryParse(str);
+    if (parsed != null && parsed >= 0 && parsed < CharTypeCategory.values.length) {
+      return CharTypeCategory.values[parsed];
+    }
+    return null;
+  }
+}
+
+extension CharTypeCategoryX on CharTypeCategory {
+  String get displayName {
+    switch (this) {
+      case CharTypeCategory.animal:
+        return 'Động vật';
+      case CharTypeCategory.vehicle:
+        return 'Phương tiện';
+      case CharTypeCategory.human:
+        return 'Con người';
+      case CharTypeCategory.fantasy:
+        return 'Giả tưởng';
+      case CharTypeCategory.natureAndObject:
+        return 'Thiên nhiên & Đồ vật';
+    }
   }
 }

@@ -21,6 +21,16 @@ class CharacterCutoutImage extends StatefulWidget {
   final double? height;
   final Widget Function()? errorFallbackBuilder;
 
+  /// Có tự động cắt bỏ viền trong suốt thừa quanh nhân vật hay không.
+  /// - `false`: giữ nguyên khung canvas & lề trong suốt gốc (dùng cho ảnh nhân vật gốc của CM để khớp 100% Web CM).
+  /// - `true`: cắt sát nhân vật (dùng cho ảnh bé vẽ/AI tạo để loại bỏ viền trắng/trống thừa).
+  final bool cropTransparentPadding;
+
+  /// URL ảnh nhân vật gốc do CM thiết lập cho slot này (nếu đang hiển thị ảnh nhân vật của bé).
+  /// Khi được truyền vào, ảnh nhân vật của bé sẽ tự động scale & căn chân theo đúng kích thước
+  /// phần hiển thị thực tế của ảnh CM trong slot.
+  final String? referenceImageUrl;
+
   const CharacterCutoutImage({
     super.key,
     required this.imageUrl,
@@ -29,16 +39,148 @@ class CharacterCutoutImage extends StatefulWidget {
     this.width,
     this.height,
     this.errorFallbackBuilder,
+    this.cropTransparentPadding = true,
+    this.referenceImageUrl,
   });
 
   /// Bo nho dem luu anh da tach nen theo URL de khong phai tinh toan lai khi chuyen trang hay chay animation
   static final Map<String, ui.Image> _cutoutCache = {};
   static final Map<String, Future<ui.Image?>> _inFlight = {};
+  static final Map<String, Rect> _visibleBoundsCache = {};
+  static final Map<String, Future<Rect?>> _visibleBoundsInFlight = {};
 
   /// Xoa bo nho dem neu can lam moi
   static void clearCache() {
     _cutoutCache.clear();
     _inFlight.clear();
+    _visibleBoundsCache.clear();
+    _visibleBoundsInFlight.clear();
+  }
+
+  /// Đo khung hiển thị thực tế (pixel không trong suốt) của ảnh nhân vật trong khung slot vuông 1x1
+  /// theo chuẩn `object-fit: contain` của CM Web (`StoryPageRenderer.jsx`).
+  static Future<Rect?> measureVisibleSlotBounds(String src) async {
+    final clean = src.trim();
+    if (clean.isEmpty) return null;
+    final cached = _visibleBoundsCache[clean];
+    if (cached != null) return cached;
+
+    final existing = _visibleBoundsInFlight[clean];
+    if (existing != null) return existing;
+
+    final future = _computeVisibleSlotBounds(clean)
+        .timeout(const Duration(seconds: 5), onTimeout: () => null);
+    _visibleBoundsInFlight[clean] = future;
+    try {
+      final result = await future;
+      if (result != null) {
+        _visibleBoundsCache[clean] = result;
+      }
+      return result;
+    } finally {
+      _visibleBoundsInFlight.remove(clean);
+    }
+  }
+
+  static Future<ui.Image?> _decodeRawImageStatic(String src) async {
+    if (src.startsWith('http://') || src.startsWith('https://')) {
+      try {
+        final response = await http.get(Uri.parse(src));
+        if (response.statusCode == 200 && response.bodyBytes.isNotEmpty) {
+          final codec = await ui.instantiateImageCodec(response.bodyBytes);
+          final frame = await codec.getNextFrame();
+          return frame.image;
+        }
+      } catch (_) {
+        if (kIsWeb) {
+          try {
+            final proxy =
+                'https://api.allorigins.win/raw?url=${Uri.encodeComponent(src)}';
+            final proxyRes = await http.get(Uri.parse(proxy));
+            if (proxyRes.statusCode == 200 && proxyRes.bodyBytes.isNotEmpty) {
+              final codec = await ui.instantiateImageCodec(proxyRes.bodyBytes);
+              final frame = await codec.getNextFrame();
+              return frame.image;
+            }
+          } catch (_) {}
+        }
+      }
+    }
+
+    final ImageProvider provider = src.startsWith('assets/')
+        ? AssetImage(src)
+        : NetworkImage(src) as ImageProvider;
+
+    final completer = Completer<ui.Image>();
+    final stream = provider.resolve(ImageConfiguration.empty);
+    late ImageStreamListener listener;
+    listener = ImageStreamListener(
+      (ImageInfo info, bool _) {
+        stream.removeListener(listener);
+        if (!completer.isCompleted) {
+          completer.complete(info.image);
+        }
+      },
+      onError: (Object error, StackTrace? stackTrace) {
+        stream.removeListener(listener);
+        if (!completer.isCompleted) {
+          completer.completeError(error, stackTrace);
+        }
+      },
+    );
+    stream.addListener(listener);
+    return completer.future;
+  }
+
+  static Rect? _extractNormalizedSlotBounds(
+    Uint8List pixels,
+    int width,
+    int height,
+  ) {
+    if (width <= 0 || height <= 0) return null;
+    int minX = width;
+    int minY = height;
+    int maxX = -1;
+    int maxY = -1;
+    for (int y = 0; y < height; y++) {
+      final rowOffset = y * width * 4;
+      for (int x = 0; x < width; x++) {
+        if (pixels[rowOffset + x * 4 + 3] > 16) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    if (maxX < minX || maxY < minY) return null;
+    final maxDim = math.max(width, height).toDouble();
+    final offsetX = (maxDim - width) / 2.0;
+    final offsetY = (maxDim - height) / 2.0;
+    return Rect.fromLTRB(
+      ((offsetX + minX) / maxDim).clamp(0.0, 1.0),
+      ((offsetY + minY) / maxDim).clamp(0.0, 1.0),
+      ((offsetX + maxX + 1) / maxDim).clamp(0.0, 1.0),
+      ((offsetY + maxY + 1) / maxDim).clamp(0.0, 1.0),
+    );
+  }
+
+  static Future<Rect?> _computeVisibleSlotBounds(String src) async {
+    try {
+      final rawImage = await _decodeRawImageStatic(src);
+      if (rawImage == null) return null;
+      final byteData = await rawImage.toByteData(
+        format: ui.ImageByteFormat.rawRgba,
+      );
+      if (byteData == null) return null;
+      final pixels = Uint8List.fromList(byteData.buffer.asUint8List());
+      final width = rawImage.width;
+      final height = rawImage.height;
+      removeBackgroundFromRgba(pixels, width, height);
+      return _extractNormalizedSlotBounds(pixels, width, height);
+    } catch (_) {
+      return null;
+    }
   }
 
   /// Thuat toan tach nen Flood-Fill tren mang byte RGBA (4 bytes/pixel: R, G, B, A).
@@ -48,8 +190,8 @@ class CharacterCutoutImage extends StatefulWidget {
     Uint8List rgba,
     int width,
     int height, {
-    int colorTolerance = 48,
-    int stepTolerance = 26,
+    int colorTolerance = 32,
+    int stepTolerance = 18,
   }) {
     if (width <= 2 || height <= 2 || rgba.length < width * height * 4) {
       return false;
@@ -237,12 +379,12 @@ class CharacterCutoutImage extends StatefulWidget {
           final b = rgba[bIdx + 2];
           final a = rgba[bIdx + 3];
 
-          // Neu pixel sat bien co mau kha gan mau nen (do anti-aliasing), giam alpha de vien muot ma
-          if (matchesBackgroundSample(r, g, b) ||
-              (r > 220 && g > 220 && b > 220)) {
-            rgba[bIdx + 3] = (a * 0.25).round();
+          // Neu pixel sat bien co mau kha gan mau nen (do anti-aliasing), giam nhe alpha de vien muot ma
+          // Khong giam alpha manh cho cac vung trang ben trong nhan vat
+          if (matchesBackgroundSample(r, g, b)) {
+            rgba[bIdx + 3] = (a * 0.55).round();
           } else {
-            final factor = math.max(0.55, 1.0 - emptyNeighbors * 0.12);
+            final factor = math.max(0.7, 1.0 - emptyNeighbors * 0.08);
             rgba[bIdx + 3] = (a * factor).round();
           }
         }
@@ -258,6 +400,7 @@ class CharacterCutoutImage extends StatefulWidget {
 
 class _CharacterCutoutImageState extends State<CharacterCutoutImage> {
   ui.Image? _cutoutImage;
+  Rect? _referenceBounds;
   bool _failedPrimary = false;
   ImageStream? _activeStream;
   ImageStreamListener? _activeListener;
@@ -269,6 +412,9 @@ class _CharacterCutoutImageState extends State<CharacterCutoutImage> {
     return widget.fallbackAssetPath ?? '';
   }
 
+  String _cacheKey(String src) =>
+      '${widget.cropTransparentPadding ? 'crop' : 'raw'}:$src';
+
   @override
   void initState() {
     super.initState();
@@ -279,10 +425,13 @@ class _CharacterCutoutImageState extends State<CharacterCutoutImage> {
   void didUpdateWidget(covariant CharacterCutoutImage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.imageUrl != widget.imageUrl ||
-        oldWidget.fallbackAssetPath != widget.fallbackAssetPath) {
+        oldWidget.fallbackAssetPath != widget.fallbackAssetPath ||
+        oldWidget.cropTransparentPadding != widget.cropTransparentPadding ||
+        oldWidget.referenceImageUrl != widget.referenceImageUrl) {
       _cleanupStream();
       _failedPrimary = false;
       _cutoutImage = null;
+      _referenceBounds = null;
       _resolveCutout();
     }
   }
@@ -305,23 +454,43 @@ class _CharacterCutoutImageState extends State<CharacterCutoutImage> {
     final src = _effectiveSource;
     if (src.isEmpty) return;
 
-    final cached = CharacterCutoutImage._cutoutCache[src];
-    if (cached != null) {
+    final refUrl = widget.referenceImageUrl?.trim() ?? '';
+    final shouldMatchRef = refUrl.isNotEmpty && refUrl != src;
+    final key = _cacheKey(src);
+
+    final cachedImg = CharacterCutoutImage._cutoutCache[key];
+    final cachedBounds = shouldMatchRef
+        ? CharacterCutoutImage._visibleBoundsCache[refUrl]
+        : null;
+
+    if (cachedImg != null && (!shouldMatchRef || cachedBounds != null)) {
       if (mounted) {
-        setState(() => _cutoutImage = cached);
+        setState(() {
+          _cutoutImage = cachedImg;
+          _referenceBounds = cachedBounds;
+        });
       }
       return;
     }
 
-    final future = CharacterCutoutImage._inFlight.putIfAbsent(
-      src,
-      () => _loadAndCutoutImage(src),
-    );
+    final Future<ui.Image?> imgFuture = cachedImg != null
+        ? Future<ui.Image?>.value(cachedImg)
+        : CharacterCutoutImage._inFlight.putIfAbsent(
+            key,
+            () => _loadAndCutoutImage(src, key),
+          );
 
-    final result = await future;
-    CharacterCutoutImage._inFlight.remove(src);
+    final Future<Rect?> boundsFuture = shouldMatchRef
+        ? CharacterCutoutImage.measureVisibleSlotBounds(refUrl)
+        : Future<Rect?>.value(null);
+
+    final results = await Future.wait<dynamic>([imgFuture, boundsFuture]);
+    final result = results[0] as ui.Image?;
+    final refBounds = results[1] as Rect?;
+
+    CharacterCutoutImage._inFlight.remove(key);
     if (result != null) {
-      CharacterCutoutImage._cutoutCache[src] = result;
+      CharacterCutoutImage._cutoutCache[key] = result;
     }
 
     if (!mounted) return;
@@ -329,7 +498,10 @@ class _CharacterCutoutImageState extends State<CharacterCutoutImage> {
     // (tránh hiển thị nhầm ảnh của vai trước đó vào slot hiện tại)
     if (src != _effectiveSource) return;
     if (result != null) {
-      setState(() => _cutoutImage = result);
+      setState(() {
+        _cutoutImage = result;
+        _referenceBounds = refBounds;
+      });
     } else if (!_failedPrimary &&
         widget.fallbackAssetPath != null &&
         widget.fallbackAssetPath!.isNotEmpty &&
@@ -338,14 +510,6 @@ class _CharacterCutoutImageState extends State<CharacterCutoutImage> {
       _resolveCutout();
     }
   }
-
-  /// Ma tran mau loai bo nen trang tinh/sang mau cua anh AI tren Web khi gap CORS canvas taint
-  static const List<double> _removeWhiteColorMatrix = <double>[
-    1, 0, 0, 0, 0,
-    0, 1, 0, 0, 0,
-    0, 0, 1, 0, 0,
-    -3, -3, -3, 0, 2150,
-  ];
 
   Future<ui.Image?> _decodeRawImage(String src) async {
     // Doi voi URL mang (dac biet tren Flutter Web), tai byte truc tiep qua http.get
@@ -410,7 +574,7 @@ class _CharacterCutoutImageState extends State<CharacterCutoutImage> {
     return completer.future;
   }
 
-  Future<ui.Image?> _loadAndCutoutImage(String src) async {
+  Future<ui.Image?> _loadAndCutoutImage(String src, String cacheKey) async {
     try {
       final rawImage = await _decodeRawImage(src);
       if (rawImage == null) return null;
@@ -419,27 +583,94 @@ class _CharacterCutoutImageState extends State<CharacterCutoutImage> {
         format: ui.ImageByteFormat.rawRgba,
       );
       if (byteData == null) {
-        CharacterCutoutImage._cutoutCache[src] = rawImage;
+        CharacterCutoutImage._cutoutCache[cacheKey] = rawImage;
         return rawImage;
       }
 
       final pixels = Uint8List.fromList(byteData.buffer.asUint8List());
+      final width = rawImage.width;
+      final height = rawImage.height;
       final modified = CharacterCutoutImage.removeBackgroundFromRgba(
         pixels,
-        rawImage.width,
-        rawImage.height,
+        width,
+        height,
       );
 
-      if (!modified) {
-        CharacterCutoutImage._cutoutCache[src] = rawImage;
+      // Luôn lưu lại khung hiển thị thực tế của ảnh này trong slot vuông 1x1
+      final normBounds = CharacterCutoutImage._extractNormalizedSlotBounds(
+        pixels,
+        width,
+        height,
+      );
+      if (normBounds != null) {
+        CharacterCutoutImage._visibleBoundsCache[src] = normBounds;
+      }
+
+      Uint8List outputPixels = pixels;
+      int outWidth = width;
+      int outHeight = height;
+      bool cropped = false;
+
+      if (widget.cropTransparentPadding) {
+        // Tự động cắt bỏ phần viền trong suốt thừa xung quanh nhân vật (đặc biệt với ảnh AI)
+        // để nhân vật lấp đầy đúng khung chuẩn hoặc bám sát khung hiển thị của ảnh CM.
+        int minX = width;
+        int minY = height;
+        int maxX = -1;
+        int maxY = -1;
+        for (int y = 0; y < height; y++) {
+          final rowOffset = y * width * 4;
+          for (int x = 0; x < width; x++) {
+            if (pixels[rowOffset + x * 4 + 3] > 16) {
+              if (x < minX) minX = x;
+              if (x > maxX) maxX = x;
+              if (y < minY) minY = y;
+              if (y > maxY) maxY = y;
+            }
+          }
+        }
+
+        if (maxX >= minX && maxY >= minY) {
+          const pad = 2;
+          final cLeft = math.max(0, minX - pad);
+          final cTop = math.max(0, minY - pad);
+          final cRight = math.min(width - 1, maxX + pad);
+          final cBottom = math.min(height - 1, maxY + pad);
+          final cW = cRight - cLeft + 1;
+          final cH = cBottom - cTop + 1;
+
+          if (cW > 8 &&
+              cH > 8 &&
+              (cW < width - 4 || cH < height - 4)) {
+            cropped = true;
+            outWidth = cW;
+            outHeight = cH;
+            outputPixels = Uint8List(cW * cH * 4);
+            final rowBytes = cW * 4;
+            for (int row = 0; row < cH; row++) {
+              final srcStart = ((cTop + row) * width + cLeft) * 4;
+              final dstStart = row * rowBytes;
+              outputPixels.setRange(
+                dstStart,
+                dstStart + rowBytes,
+                pixels,
+                srcStart,
+              );
+            }
+          }
+        }
+      }
+
+      if (!modified && !cropped) {
+        CharacterCutoutImage._cutoutCache[cacheKey] = rawImage;
         return rawImage;
       }
 
       final cutoutCompleter = Completer<ui.Image>();
       ui.decodeImageFromPixels(
-        pixels,
-        rawImage.width,
-        rawImage.height,
+        outputPixels,
+        outWidth,
+        outHeight,
         ui.PixelFormat.rgba8888,
         (ui.Image processed) {
           if (!cutoutCompleter.isCompleted) {
@@ -449,7 +680,7 @@ class _CharacterCutoutImageState extends State<CharacterCutoutImage> {
       );
 
       final finalImg = await cutoutCompleter.future;
-      CharacterCutoutImage._cutoutCache[src] = finalImg;
+      CharacterCutoutImage._cutoutCache[cacheKey] = finalImg;
       return finalImg;
     } catch (_) {
       return null;
@@ -487,6 +718,71 @@ class _CharacterCutoutImageState extends State<CharacterCutoutImage> {
   @override
   Widget build(BuildContext context) {
     if (_cutoutImage != null) {
+      final cmBounds = _referenceBounds;
+      if (cmBounds != null &&
+          cmBounds.width > 0.01 &&
+          cmBounds.height > 0.01) {
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final slotW = constraints.maxWidth.isFinite
+                ? constraints.maxWidth
+                : (widget.width ?? 0);
+            final slotH = constraints.maxHeight.isFinite
+                ? constraints.maxHeight
+                : (widget.height ?? 0);
+            final kidW = _cutoutImage!.width.toDouble();
+            final kidH = _cutoutImage!.height.toDouble();
+
+            if (slotW <= 0 || slotH <= 0 || kidW <= 0 || kidH <= 0) {
+              return RawImage(
+                image: _cutoutImage,
+                width: widget.width,
+                height: widget.height,
+                fit: widget.fit,
+                filterQuality: FilterQuality.medium,
+              );
+            }
+
+            final kidAspect = kidW / kidH;
+            final cmW = cmBounds.width;
+            final cmH = cmBounds.height;
+
+            // Tính kích thước nhân vật bé bám sát kích thước phần hiển thị thực tế của ảnh CM:
+            // - Cùng tỉ lệ khung hình => khớp chính xác 100% chiều rộng & chiều cao với ảnh CM.
+            // - Khác tỉ lệ => khớp diện tích hiển thị, giới hạn để không quá nhỏ hoặc vượt khung CM.
+            final hContain = math.min(cmH, cmW / kidAspect);
+            final hArea = math.sqrt((cmW * cmH) / kidAspect);
+            final hMaxByCm = math.min(cmH * 1.22, (cmW * 1.22) / kidAspect);
+            final hMaxBySlot = math.min(1.0, 1.0 / kidAspect);
+            final hUpper = math.max(hContain, math.min(hMaxByCm, hMaxBySlot));
+            final targetH = hArea.clamp(hContain, hUpper);
+            final targetW = targetH * kidAspect;
+
+            final drawW = targetW * slotW;
+            final drawH = targetH * slotH;
+            final drawLeft = cmBounds.center.dx * slotW - drawW / 2.0;
+            final drawTop = cmBounds.bottom * slotH - drawH;
+
+            return Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Positioned(
+                  left: drawLeft,
+                  top: drawTop,
+                  width: drawW,
+                  height: drawH,
+                  child: RawImage(
+                    image: _cutoutImage,
+                    fit: BoxFit.contain,
+                    filterQuality: FilterQuality.medium,
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+      }
+
       return RawImage(
         image: _cutoutImage,
         width: widget.width,

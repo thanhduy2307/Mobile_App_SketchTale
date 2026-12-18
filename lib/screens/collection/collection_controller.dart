@@ -53,16 +53,19 @@ class CollectionController extends ChangeNotifier {
       childId = appState.effectiveChildProfileId;
     }
 
-    await Future.wait([
-      appState.syncCompletedStoriesFromBackend(),
-      loadQuizHistory(
-        childId,
-        appState.authToken,
-        appState: appState,
-      ),
-    ]);
+    // Chạy tuần tự: tải completedReadingLogs trước rồi mới tải quizHistory để fallback hoạt động chính xác
+    await appState.syncCompletedStoriesFromBackend();
+    await loadQuizHistory(
+      childId,
+      appState.authToken,
+      appState: appState,
+    );
 
-    await loadLearnedVocabularies(appState);
+    await Future.wait([
+      loadLearnedVocabularies(appState),
+      appState.syncTodayDailyUsageFromBackend(),
+      appState.syncDailyUsageSummaryFromBackend(),
+    ]);
   }
 
   Future<void> loadCreditLogs(String? token) async {
@@ -90,31 +93,15 @@ class CollectionController extends ChangeNotifier {
     notifyListeners();
 
     try {
-      List<ReadingLogQuizSummary> history = [];
-      if (AppConfig.isValidUuid(childId)) {
-        history = await QuizService.fetchChildQuizHistory(
+      if (appState != null) {
+        final merged = await appState.syncQuizHistoryFromBackend();
+        quizHistory = List<ReadingLogQuizSummary>.from(merged);
+      } else if (AppConfig.isValidUuid(childId)) {
+        quizHistory = await QuizService.fetchChildQuizHistory(
           childId!,
           token: token,
         );
       }
-
-      if (history.isEmpty &&
-          appState != null &&
-          appState.completedReadingLogs.isNotEmpty) {
-        final summaries = await Future.wait(
-          appState.completedReadingLogs
-              .where((log) => AppConfig.isValidUuid(log.id))
-              .map(
-                (log) => QuizService.fetchReadingLogSummary(
-                  log.id,
-                  token: token,
-                ),
-              ),
-        );
-        history = summaries.whereType<ReadingLogQuizSummary>().toList();
-      }
-
-      quizHistory = history;
     } catch (_) {
     } finally {
       isLoadingQuizHistory = false;
@@ -130,83 +117,147 @@ class CollectionController extends ChangeNotifier {
 
     try {
       final token = appState.authToken;
-      final completedStoryIds = <String>{};
-
-      for (final log in appState.completedReadingLogs) {
-        if (log.isCompleted && AppConfig.isValidUuid(log.storyTemplateId)) {
-          completedStoryIds.add(log.storyTemplateId.trim());
-        }
-      }
-      for (final story in appState.completedStories) {
-        if (AppConfig.isValidUuid(story.id)) {
-          completedStoryIds.add(story.id.trim());
-        }
-      }
-
+      final childId = appState.effectiveChildProfileId;
       final uniqueVocabs = <String, VocabularyTemplate>{};
 
-      for (final storyId in completedStoryIds) {
-        final pageIds = <String>{};
+      void putVocab(VocabularyTemplate v, {bool preferNew = true}) {
+        final String key;
+        if (AppConfig.isValidUuid(v.id)) {
+          key = v.id.trim().toLowerCase();
+        } else {
+          final storyPart = (v.storyId ?? v.storyTitle ?? '').trim().toLowerCase();
+          final wordPart = v.word.trim().toLowerCase();
+          key = wordPart.isNotEmpty
+              ? (storyPart.isNotEmpty ? '$storyPart::$wordPart' : wordPart)
+              : v.id.trim().toLowerCase();
+        }
+        if (key.isEmpty) return;
+        final existing = uniqueVocabs[key];
+        if (existing == null) {
+          uniqueVocabs[key] = v;
+        } else {
+          uniqueVocabs[key] =
+              preferNew ? v.mergeWith(existing) : existing.mergeWith(v);
+        }
+      }
 
-        // Kiểm tra xem Story trong AppState đã có sẵn danh sách pageId hay từ vựng chưa
-        Story? matchedStory;
-        for (final s in appState.stories) {
-          if (s.id.toLowerCase() == storyId.toLowerCase()) {
-            matchedStory = s;
-            break;
+      // 1. Ưu tiên gọi API chính thức từ Backend Swagger: GET /api/child-vocabulary-progresses/child-profiles/{childProfileId}
+      if (childId != null && AppConfig.isValidUuid(childId)) {
+        final summary = await VocabularyService.fetchChildVocabularySummary(
+          childId,
+          token: token,
+        );
+        if (summary != null && summary.vocabularies.isNotEmpty) {
+          final learnedVocabs =
+              summary.vocabularies.where((v) => v.isLearnedOnServer).toList();
+          for (final v in learnedVocabs) {
+            putVocab(v);
+          }
+          if (learnedVocabs.isNotEmpty) {
+            await appState.mergeRemoteLearnedVocabularies(learnedVocabs);
+          }
+        }
+      }
+
+      // 2. Fallback nếu API mới chưa có dữ liệu: Quét từ vựng từ các truyện bé đã đọc hoàn thành
+      if (uniqueVocabs.isEmpty) {
+        final completedStoryIds = <String>{};
+
+        for (final log in appState.completedReadingLogs) {
+          if (log.isCompleted && AppConfig.isValidUuid(log.storyTemplateId)) {
+            completedStoryIds.add(log.storyTemplateId.trim());
+          }
+        }
+        for (final story in appState.completedStories) {
+          if (AppConfig.isValidUuid(story.id)) {
+            completedStoryIds.add(story.id.trim());
           }
         }
 
-        if (matchedStory != null) {
-          for (final p in matchedStory.pages) {
-            for (final v in p.vocabularies) {
-              if (AppConfig.isValidUuid(v.id)) {
-                uniqueVocabs[v.id.toLowerCase()] = v;
+        for (final storyId in completedStoryIds) {
+          final pageIds = <String>{};
+
+          Story? matchedStory;
+          for (final s in appState.stories) {
+            if (s.id.toLowerCase() == storyId.toLowerCase()) {
+              matchedStory = s;
+              break;
+            }
+          }
+
+          String? resolvedStoryTitle = matchedStory?.title;
+          if (resolvedStoryTitle == null || resolvedStoryTitle.isEmpty) {
+            for (final log in appState.completedReadingLogs) {
+              if (log.storyTemplateId.toLowerCase() == storyId.toLowerCase() &&
+                  log.storyTitle.isNotEmpty) {
+                resolvedStoryTitle = log.storyTitle;
+                break;
               }
             }
-            if (p.id != null && AppConfig.isValidUuid(p.id!)) {
-              pageIds.add(p.id!.trim());
+          }
+
+          if (matchedStory != null) {
+            for (final p in matchedStory.pages) {
+              for (final v in p.vocabularies) {
+                if (AppConfig.isValidUuid(v.id)) {
+                  putVocab(
+                    v.copyWith(
+                      storyId: storyId,
+                      storyTitle: v.storyTitle ?? resolvedStoryTitle,
+                    ),
+                  );
+                }
+              }
+              if (p.id != null && AppConfig.isValidUuid(p.id!)) {
+                pageIds.add(p.id!.trim());
+              }
             }
           }
-        }
 
-        // Nếu chưa có pageIds thật từ Backend thì gọi API lấy danh sách trang của truyện
-        if (pageIds.isEmpty) {
-          final remotePages = await StoryService.fetchStoryTemplatePages(
-            storyId,
-            token: token,
-          );
-          for (final rp in remotePages) {
-            if (AppConfig.isValidUuid(rp.id)) {
-              pageIds.add(rp.id.trim());
+          if (pageIds.isEmpty) {
+            final remotePages = await StoryService.fetchStoryTemplatePages(
+              storyId,
+              token: token,
+            );
+            for (final rp in remotePages) {
+              if (AppConfig.isValidUuid(rp.id)) {
+                pageIds.add(rp.id.trim());
+              }
             }
           }
-        }
 
-        if (pageIds.isNotEmpty) {
-          final pageVocabLists = await Future.wait(
-            pageIds.map(
-              (pid) => VocabularyService.fetchPageVocabularies(
-                pid,
-                token: token,
+          if (pageIds.isNotEmpty) {
+            final pageVocabLists = await Future.wait(
+              pageIds.map(
+                (pid) => VocabularyService.fetchPageVocabularies(
+                  pid,
+                  token: token,
+                  storyTitle: resolvedStoryTitle,
+                ),
               ),
-            ),
-          );
-          for (final list in pageVocabLists) {
-            for (final v in list) {
-              final key = v.id.isNotEmpty
-                  ? v.id.toLowerCase()
-                  : '${v.storyPageTemplateId}:${v.word.toLowerCase().trim()}';
-              uniqueVocabs[key] = v;
+            );
+            for (final list in pageVocabLists) {
+              for (final v in list) {
+                putVocab(
+                  v.copyWith(
+                    storyId: v.storyId ?? storyId,
+                    storyTitle: v.storyTitle ?? resolvedStoryTitle,
+                  ),
+                );
+              }
             }
           }
         }
       }
 
-      // Bổ sung các từ vựng bé đã trực tiếp học và đánh dấu trong các phiên đọc
+      // 3. Bổ sung các từ vựng bé đã trực tiếp học và đánh dấu trong các phiên đọc (ưu tiên dữ liệu server đã có)
+      if (uniqueVocabs.isNotEmpty) {
+        await appState.mergeRemoteLearnedVocabularies(
+          uniqueVocabs.values.toList(),
+        );
+      }
       for (final v in appState.learnedVocabularies.values) {
-        final key = v.id.isNotEmpty ? v.id.toLowerCase() : v.word.toLowerCase();
-        uniqueVocabs[key] = v;
+        putVocab(v, preferNew: false);
       }
 
       learnedVocabularies = uniqueVocabs.values.toList();

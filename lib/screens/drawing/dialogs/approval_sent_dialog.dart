@@ -68,8 +68,8 @@ class _ApprovalSentDialogState extends State<ApprovalSentDialog>
       backgroundColor: Colors.transparent,
       insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
       child: Container(
-        constraints: const BoxConstraints(maxWidth: 400),
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 26),
+        constraints: const BoxConstraints(maxWidth: 480),
+        padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 28),
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(32),
@@ -203,8 +203,9 @@ class _ApprovalSentDialogState extends State<ApprovalSentDialog>
                 textAlign: TextAlign.center,
                 text: TextSpan(
                   style: const TextStyle(
-                    color: Color(0xFF4B5563),
-                    fontSize: 13.5,
+                    color: Color(0xFF1F2937),
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
                     height: 1.55,
                   ),
                   children: [

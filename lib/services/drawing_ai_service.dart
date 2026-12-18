@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 import '../models/models.dart';
 import '../utils/app_config.dart';
+import '../widgets/kid_friendly_alert.dart';
 import 'api_client.dart';
 
 /// Result wrapper for Drawing AI operations
@@ -123,25 +125,39 @@ class DrawingAiService {
         }
       }
 
-      // If backend returned error message
-      String serverErrorMsg = 'Máy chủ phản hồi mã lỗi ${response.statusCode}';
+      // Không hiển thị thông báo lỗi kỹ thuật thô từ BE cho bé
+      String rawServerError = 'Mã lỗi ${response.statusCode}';
       try {
         final errJson = jsonDecode(response.body);
         if (errJson is Map && errJson['message'] != null) {
-          serverErrorMsg = errJson['message'].toString();
+          rawServerError = errJson['message'].toString();
         }
       } catch (_) {}
 
       if (kDebugMode) {
-        debugPrint('[DrawingAiService] Server error: $serverErrorMsg');
+        debugPrint('[DrawingAiService] Server error (${response.statusCode}): $rawServerError');
       }
 
-      return DrawingAiResult.failure(serverErrorMsg);
+      final friendlyError = KidFriendlyAlert.sanitizeMessage(rawServerError);
+      return DrawingAiResult.failure(
+        friendlyError == rawServerError
+            ? 'Mèo Miu chưa nhìn rõ bức tranh lúc này, bé chờ một xíu rồi thử lại nhé!'
+            : friendlyError,
+      );
+    } on TimeoutException catch (e) {
+      if (kDebugMode) {
+        debugPrint('[DrawingAiService] Timeout in analyzeDrawing: $e');
+      }
+      return DrawingAiResult.failure(
+        'Mèo Miu đang ngắm tranh hơi lâu một chút, bé bấm thử lại nhé!',
+      );
     } catch (e) {
       if (kDebugMode) {
         debugPrint('[DrawingAiService] Exception in analyzeDrawing: $e');
       }
-      return DrawingAiResult.failure('Lỗi kết nối hoặc xử lý ảnh: $e');
+      return DrawingAiResult.failure(
+        'Mạng đang hơi chập chờn rồi, bé thử gửi lại bức tranh nhé!',
+      );
     }
   }
 
@@ -186,24 +202,44 @@ class DrawingAiService {
         }
       }
 
-      String serverErrorMsg = 'Máy chủ phản hồi mã lỗi ${response.statusCode}';
+      String rawServerError = 'Mã lỗi ${response.statusCode}';
       try {
         final errJson = jsonDecode(response.body);
         if (errJson is Map && errJson['message'] != null) {
-          serverErrorMsg = errJson['message'].toString();
+          rawServerError = errJson['message'].toString();
         }
       } catch (_) {}
 
       if (kDebugMode) {
-        debugPrint('[DrawingAiService] Generate error: $serverErrorMsg');
+        debugPrint('[DrawingAiService] Generate error (${response.statusCode}): $rawServerError');
       }
 
-      return DrawingAiResult.failure(serverErrorMsg);
+      final lowerRaw = rawServerError.toLowerCase();
+      if (lowerRaw.contains('từ ngữ chưa phù hợp') ||
+          lowerRaw.contains('không phù hợp') ||
+          lowerRaw.contains('restricted')) {
+        return DrawingAiResult.failure(
+          'Ý tưởng của bé có từ chưa phù hợp, bé hãy mô tả lại thật đáng yêu nhé!',
+        );
+      }
+
+      return DrawingAiResult.failure(
+        'Phép thuật biến hình đang nghỉ một xíu, đã hoàn lại lượt tạo để bé thử lại nhé!',
+      );
+    } on TimeoutException catch (e) {
+      if (kDebugMode) {
+        debugPrint('[DrawingAiService] Timeout in generateCharacter: $e');
+      }
+      return DrawingAiResult.failure(
+        'Phép thuật biến hình đang chạy hơi lâu, đã hoàn lại lượt tạo để bé thử lại nhé!',
+      );
     } catch (e) {
       if (kDebugMode) {
         debugPrint('[DrawingAiService] Exception in generateCharacter: $e');
       }
-      return DrawingAiResult.failure('Lỗi kết nối hoặc tạo nhân vật: $e');
+      return DrawingAiResult.failure(
+        'Mạng đang hơi chập chờn rồi, đã hoàn lại lượt tạo để bé thử lại nhé!',
+      );
     }
   }
 

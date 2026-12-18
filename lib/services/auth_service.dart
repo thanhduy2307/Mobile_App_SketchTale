@@ -180,7 +180,7 @@ class AuthService {
         debugPrint('[AuthService] loginChild exception: $e');
       }
       return LoginResult.failure(
-        'Không thể kết nối máy chủ. Hãy kiểm tra kết nối mạng nhé! ($e)',
+        'Mạng đang hơi chập chờn rồi, bé nhờ Ba Mẹ kiểm tra Wi-Fi rồi thử lại nhé!',
       );
     }
   }
@@ -267,7 +267,9 @@ class AuthService {
         return LoginResult.failure(errorMessage);
       }
     } catch (e) {
-      return LoginResult.failure('Lỗi kết nối máy chủ: $e');
+      return LoginResult.failure(
+        'Mạng đang hơi chập chờn rồi, vui lòng kiểm tra kết nối mạng rồi thử lại nhé!',
+      );
     }
   }
 
@@ -361,7 +363,9 @@ class AuthService {
       if (kDebugMode) {
         debugPrint('[AuthService] refreshToken exception: $e');
       }
-      return LoginResult.failure('Không thể làm mới phiên đăng nhập: $e');
+      return LoginResult.failure(
+        'Phiên đăng nhập đang tạm gián đoạn, bé đăng nhập lại nhé!',
+      );
     }
   }
 
@@ -462,7 +466,10 @@ class AuthService {
         return _extractErrorMessage(response.body, 'Đăng ký tài khoản thất bại.');
       }
     } catch (e) {
-      return 'Lỗi kết nối: $e';
+      if (kDebugMode) {
+        debugPrint('[AuthService] network exception: $e');
+      }
+      return 'Mạng đang hơi chập chờn, vui lòng kiểm tra Wi-Fi và thử lại nhé!';
     }
   }
 
@@ -502,7 +509,10 @@ class AuthService {
         return _extractErrorMessage(response.body, 'Tạo tài khoản cho bé thất bại.');
       }
     } catch (e) {
-      return 'Lỗi kết nối: $e';
+      if (kDebugMode) {
+        debugPrint('[AuthService] network exception: $e');
+      }
+      return 'Mạng đang hơi chập chờn, vui lòng kiểm tra Wi-Fi và thử lại nhé!';
     }
   }
 
@@ -528,7 +538,10 @@ class AuthService {
       return decoded['message']?.toString() ??
           'Nếu email tồn tại, hướng dẫn đặt lại mật khẩu đã được gửi.';
     } catch (e) {
-      return 'Lỗi kết nối: $e';
+      if (kDebugMode) {
+        debugPrint('[AuthService] network exception: $e');
+      }
+      return 'Mạng đang hơi chập chờn, vui lòng kiểm tra Wi-Fi và thử lại nhé!';
     }
   }
 
@@ -566,7 +579,10 @@ class AuthService {
         return _extractErrorMessage(response.body, 'Đổi mật khẩu thất bại.');
       }
     } catch (e) {
-      return 'Lỗi kết nối: $e';
+      if (kDebugMode) {
+        debugPrint('[AuthService] network exception: $e');
+      }
+      return 'Mạng đang hơi chập chờn, vui lòng kiểm tra Wi-Fi và thử lại nhé!';
     }
   }
 }

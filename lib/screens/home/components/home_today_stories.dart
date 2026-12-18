@@ -10,6 +10,8 @@ class HomeTodayStories extends StatelessWidget {
   final String? childAgeGroupLabel;
   final Story story1;
   final Story story2;
+  final bool isStory1Completed;
+  final bool isStory2Completed;
   final ValueChanged<Story> onStorySelected;
   final VoidCallback onOpenLibrary;
 
@@ -18,18 +20,19 @@ class HomeTodayStories extends StatelessWidget {
     this.childAgeGroupLabel,
     required this.story1,
     required this.story2,
+    this.isStory1Completed = false,
+    this.isStory2Completed = false,
     required this.onStorySelected,
     required this.onOpenLibrary,
   });
 
-  Widget _buildTodayStoryCard({
+  Widget _buildTodayStoryBar({
     required BuildContext context,
     required Story story,
-    required Color accentColor,
-    required Color bevelColor,
+    required bool isCompleted,
     required bool isTablet,
   }) {
-    final thumbSize = isTablet ? 78.0 : 66.0;
+    final thumbSize = isTablet ? 76.0 : 58.0;
 
     final rawDesc = story.subtitle.trim();
     final cleanDesc = (rawDesc.isNotEmpty &&
@@ -48,21 +51,37 @@ class HomeTodayStories extends StatelessWidget {
         onTap: () => onStorySelected(story),
         child: Container(
           padding: EdgeInsets.symmetric(
-            horizontal: isTablet ? 12 : 10,
-            vertical: isTablet ? 10 : 8,
+            horizontal: isTablet ? 18 : 12,
+            vertical: isTablet ? 16 : 12,
           ),
-          decoration: HomeStyles.todayStoryCardDecoration,
+          decoration: HomeStyles.drawGateCardDecoration.copyWith(
+            borderRadius: BorderRadius.circular(24),
+          ),
           child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              // Anh bia vuong nho gon ben trai - Hien thi tron ven nhan vat khong bi cat
-              ClipRRect(
-                borderRadius: BorderRadius.circular(14),
-                child: Container(
-                  width: thumbSize,
-                  height: thumbSize,
-                  color: const Color(0xFFFDF8EE),
+              // 1. Ảnh bìa gọn bên trái
+              Container(
+                width: thumbSize,
+                height: thumbSize,
+                decoration: BoxDecoration(
+                  color: AppColors.primaryFixed,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: const Color(0xFFFDE68A), width: 1.8),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x16F59E0B),
+                      blurRadius: 8,
+                      offset: Offset(0, 3),
+                    ),
+                  ],
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(14),
                   child: Image.network(
                     story.coverUrl,
+                    width: thumbSize,
+                    height: thumbSize,
                     fit: BoxFit.cover,
                     alignment: Alignment.center,
                     loadingBuilder: appImageLoadingBuilder,
@@ -78,48 +97,121 @@ class HomeTodayStories extends StatelessWidget {
                 ),
               ),
               SizedBox(width: isTablet ? 14 : 10),
-              // Thong tin truyen o giua
+
+              // 2. Tên truyện + badge + mô tả ngắn gọn ở giữa
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
-                      story.title,
-                      style: AppTypography.headlineSm(color: AppColors.onSurface).copyWith(
-                        fontSize: isTablet ? 15.0 : 13.5,
-                        fontWeight: FontWeight.w800,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            story.title,
+                            style: AppTypography.headlineMd(
+                              color: AppColors.onSurface,
+                            ).copyWith(
+                              fontSize: isTablet ? 19.0 : 15.5,
+                              fontWeight: FontWeight.w900,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: isCompleted
+                                ? const Color(0xFFDCFCE7)
+                                : const Color(0xFFFEF3C7),
+                            borderRadius: BorderRadius.circular(9999),
+                            border: Border.all(
+                              color: isCompleted
+                                  ? const Color(0xFF86EFAC)
+                                  : const Color(0xFFFCD34D),
+                              width: 1.1,
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                isCompleted
+                                    ? Icons.check_circle_rounded
+                                    : Icons.auto_stories_rounded,
+                                size: 12,
+                                color: isCompleted
+                                    ? const Color(0xFF15803D)
+                                    : const Color(0xFF946000),
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                isCompleted ? 'ĐÃ ĐỌC' : 'GỢI Ý HÔM NAY',
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: isCompleted
+                                      ? const Color(0xFF15803D)
+                                      : const Color(0xFF946000),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 5),
                     Text(
                       displayDesc,
-                      style: AppTypography.bodySm(color: AppColors.onSurfaceVariant).copyWith(
-                        fontSize: isTablet ? 12.0 : 11.0,
-                        height: 1.3,
+                      style: AppTypography.bodySm(
+                        color: AppColors.onSurfaceVariant,
+                      ).copyWith(
+                        fontSize: isTablet ? 14.0 : 12.5,
+                        height: 1.35,
                       ),
-                      maxLines: 2,
+                      maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
                   ],
                 ),
               ),
-              const SizedBox(width: 10),
-              // Nut Play 3D ben phai
+              SizedBox(width: isTablet ? 14 : 10),
+
+              // 3. Nút Đọc Truyện Ngay gọn bên phải
               Squishy3DButton(
                 onPressed: () => onStorySelected(story),
-                width: isTablet ? 38 : 34,
-                height: isTablet ? 38 : 34,
-                padding: EdgeInsets.zero,
-                backgroundColor: accentColor,
-                bevelColor: bevelColor,
-                child: Icon(
-                  Icons.play_arrow_rounded,
-                  color: AppColors.onPrimary,
-                  size: isTablet ? 22 : 18,
+                height: isTablet ? 46 : 40,
+                depth: 3.5,
+                backgroundColor: AppColors.primary,
+                bevelColor: AppColors.primaryBevel,
+                padding: EdgeInsets.symmetric(
+                  horizontal: isTablet ? 20 : 12,
+                  vertical: 8,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.play_arrow_rounded,
+                      size: 19,
+                      color: AppColors.onPrimary,
+                    ),
+                    const SizedBox(width: 5),
+                    Text(
+                      isTablet ? 'ĐỌC TRUYỆN NGAY' : 'ĐỌC NGAY',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w900,
+                        fontSize: isTablet ? 13.5 : 12.0,
+                        color: AppColors.onPrimary,
+                        letterSpacing: 0.3,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -138,55 +230,65 @@ class HomeTodayStories extends StatelessWidget {
       children: [
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             Text(
               'Gợi Ý Truyện Hôm Nay',
-              style: AppTypography.headlineSm(color: AppColors.onSurface).copyWith(
-                fontWeight: FontWeight.w800,
-                fontSize: isTablet ? 17 : 15,
+              style: AppTypography.headlineLg(color: AppColors.onSurface).copyWith(
+                fontWeight: FontWeight.w900,
+                fontSize: isTablet ? 21 : 18,
               ),
             ),
-            TextButton(
-              onPressed: onOpenLibrary,
-              style: TextButton.styleFrom(
-                backgroundColor: AppColors.surfaceContainerLowest,
-                side: const BorderSide(color: AppColors.outline, width: 1.0),
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9999)),
-              ),
-              child: Text(
-                'Xem tất cả',
-                style: AppTypography.labelSm(color: AppColors.secondary),
+            Material(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(999),
+              elevation: 1,
+              shadowColor: const Color(0x180284C7),
+              child: InkWell(
+                onTap: onOpenLibrary,
+                borderRadius: BorderRadius.circular(999),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 7,
+                  ),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: const Color(0xFF7DD3FC),
+                      width: 1.4,
+                    ),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'Xem tất cả',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF0369A1),
+                        ),
+                      ),
+                      SizedBox(width: 4),
+                      Icon(
+                        Icons.arrow_forward_ios_rounded,
+                        size: 12,
+                        color: Color(0xFF0369A1),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
           ],
         ),
-        const SizedBox(height: 10),
-        IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: _buildTodayStoryCard(
-                  context: context,
-                  story: story1,
-                  accentColor: AppColors.primaryContainer,
-                  bevelColor: const Color(0xFFD97706),
-                  isTablet: isTablet,
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: _buildTodayStoryCard(
-                  context: context,
-                  story: story2,
-                  accentColor: AppColors.secondaryContainer,
-                  bevelColor: const Color(0xFF006398),
-                  isTablet: isTablet,
-                ),
-              ),
-            ],
-          ),
+        const SizedBox(height: 12),
+        _buildTodayStoryBar(
+          context: context,
+          story: story1,
+          isCompleted: isStory1Completed || story1.isCompleted,
+          isTablet: isTablet,
         ),
       ],
     );

@@ -1,3 +1,4 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -5,6 +6,7 @@ import 'screens/collection/collection_screen.dart';
 import 'screens/drawing/drawing_screen.dart';
 import 'screens/home/home_screen.dart';
 import 'screens/library/library_screen.dart';
+import 'screens/login/dialogs/login_time_limit_dialog.dart';
 import 'screens/login/login_screen.dart';
 import 'state/app_state.dart';
 import 'theme/app_theme.dart';
@@ -28,6 +30,8 @@ class SketchTaleApp extends StatefulWidget {
 
 class _SketchTaleAppState extends State<SketchTaleApp> {
   final AppState _appState = AppState();
+  final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
+  bool _wasTimeLimitLocked = false;
 
   @override
   void initState() {
@@ -36,7 +40,13 @@ class _SketchTaleAppState extends State<SketchTaleApp> {
   }
 
   void _onAppStateChanged() {
-    if (mounted) setState(() {});
+    final isLocked = _appState.isTimeLimitLocked;
+    if (isLocked && !_wasTimeLimitLocked) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _navigatorKey.currentState?.popUntil((route) => route.isFirst);
+      });
+    }
+    _wasTimeLimitLocked = isLocked;
   }
 
   @override
@@ -49,6 +59,7 @@ class _SketchTaleAppState extends State<SketchTaleApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      navigatorKey: _navigatorKey,
       title: 'SketchTale - Xứ Sở Tranh Vẽ Kỳ Diệu',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
@@ -79,6 +90,32 @@ class _SketchTaleAppState extends State<SketchTaleApp> {
               onLoginSuccess: () {},
             );
           }
+          if (_appState.isTimeLimitLocked) {
+            return PopScope(
+              canPop: false,
+              child: Scaffold(
+                backgroundColor: Colors.transparent,
+                body: AppScreenBackground(
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Container(color: Colors.black.withValues(alpha: 0.65)),
+                      Center(
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.symmetric(vertical: 20),
+                          child: LoginTimeLimitDialog(
+                            isLockedMode: true,
+                            onAcknowledge: () {},
+                            onRefreshLimit: _appState.refreshDailyLimitStatus,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          }
           return MainShellScreen(appState: _appState);
         },
       ),
@@ -95,8 +132,51 @@ class MainShellScreen extends StatefulWidget {
   State<MainShellScreen> createState() => _MainShellScreenState();
 }
 
-class _MainShellScreenState extends State<MainShellScreen> {
+class _MainShellScreenState extends State<MainShellScreen>
+    with WidgetsBindingObserver {
   int _currentIndex = 0; // 0: Khám phá, 1: Bé Vẽ Tranh, 2: Kể Chuyện, 3: Tủ Đồ
+  int _previousIndex = 0;
+
+  void _switchTab(int index) {
+    if (index == _currentIndex) return;
+    setState(() {
+      if (_currentIndex != 1) {
+        _previousIndex = _currentIndex;
+      }
+      _currentIndex = index;
+    });
+    if (index == 3) {
+      widget.appState.syncCompletedStoriesFromBackend().then((_) {
+        widget.appState.syncQuizHistoryFromBackend();
+      });
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    widget.appState.startDailyUsageTracker();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
+      widget.appState.flushAccumulatedUsageSeconds();
+    } else if (state == AppLifecycleState.resumed) {
+      widget.appState.resetUsageTimerAnchor();
+      widget.appState.refreshDailyLimitStatus();
+    }
+  }
 
   void _showProfileMenu() {
     showModalBottomSheet(
@@ -158,27 +238,20 @@ class _MainShellScreenState extends State<MainShellScreen> {
                     ),
                   ),
                   const SizedBox(width: 14),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        widget.appState.kidName,
-                        style: AppTypography.headlineMd(
-                          color: AppColors.onSurface,
-                        ),
+                  Expanded(
+                    child: Text(
+                      widget.appState.kidName,
+                      style: AppTypography.headlineMd(
+                        color: AppColors.onSurface,
                       ),
-                      Text(
-                        'Độ tuổi: ${widget.appState.childAgeGroupLabel} • ${widget.appState.stars} sao',
-                        style: AppTypography.labelSm(
-                          color: AppColors.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                 ],
               ),
               const SizedBox(height: 18),
-              Squishy3DButton.dark(
+              Squishy3DButton.primary(
                 onPressed: () {
                   Navigator.of(ctx).pop();
                   setState(() => _currentIndex = 3);
@@ -189,13 +262,14 @@ class _MainShellScreenState extends State<MainShellScreen> {
                   children: [
                     const Icon(
                       Icons.person_outline_rounded,
-                      color: Colors.white,
+                      color: AppColors.onPrimary,
                       size: 20,
                     ),
                     const SizedBox(width: 8),
                     Text(
-                      'Hồ Sơ Của Bé & Tủ Đồ',
-                      style: AppTypography.labelMd(color: Colors.white),
+                      'Hồ Sơ Của Bé',
+                      style: AppTypography.labelMd(color: AppColors.onPrimary)
+                          .copyWith(fontWeight: FontWeight.w900),
                     ),
                   ],
                 ),
@@ -212,15 +286,15 @@ class _MainShellScreenState extends State<MainShellScreen> {
                   children: [
                     const Icon(
                       Icons.logout_rounded,
-                      color: AppColors.onSurfaceVariant,
+                      color: AppColors.onSurface,
                       size: 20,
                     ),
                     const SizedBox(width: 8),
                     Text(
-                      'Đổi Bé Khác / Đăng Xuất',
+                      'Đăng Xuất',
                       style: AppTypography.labelMd(
-                        color: AppColors.onSurfaceVariant,
-                      ),
+                        color: AppColors.onSurface,
+                      ).copyWith(fontWeight: FontWeight.w800),
                     ),
                   ],
                 ),
@@ -233,270 +307,156 @@ class _MainShellScreenState extends State<MainShellScreen> {
     );
   }
 
-  String _getTabSubtitle() {
-    switch (_currentIndex) {
-      case 0:
-        return 'Khám Phá';
-      case 1:
-        return 'Bé Vẽ Tranh';
-      case 2:
-        return 'Kể Chuyện';
-      case 3:
-        return 'Góc Của Bé';
-      default:
-        return 'Khám Phá';
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final state = widget.appState;
-    final currentBg = _currentIndex == 0
-        ? AppScreenBackground.homeAssetPath
-        : AppScreenBackground.defaultAssetPath;
 
     return AppScreenBackground(
-      assetPath: currentBg,
       child: Scaffold(
         backgroundColor: Colors.transparent,
-        appBar: PreferredSize(
-          preferredSize: const Size.fromHeight(62),
-          child: SafeArea(
-            bottom: false,
-            child: Container(
-              height: 62,
-              decoration: BoxDecoration(
-                color: AppColors.surface.withValues(alpha: 0.88),
-                boxShadow: [
-                  BoxShadow(
-                    color: AppColors.primaryContainer.withValues(alpha: 0.08),
-                    offset: const Offset(0, 4),
-                    blurRadius: 18,
-                  ),
-                ],
-              ),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(
-                  maxWidth: Responsive.kMaxContentWidth,
+        extendBody: false,
+        body: SafeArea(
+          bottom: false,
+          child: Column(
+            children: [
+              Expanded(
+                child: IndexedStack(
+                  index: _currentIndex,
+                  children: [
+                    HomeScreen(
+                      appState: state,
+                      onOpenDrawing: () => _switchTab(1),
+                      onOpenLibrary: () => _switchTab(2),
+                      onOpenCollection: () => _switchTab(3),
+                      onOpenProfileMenu: _showProfileMenu,
+                    ),
+                    DrawingScreen(
+                      appState: state,
+                      onOpenCollection: () => _switchTab(3),
+                      onBack: () =>
+                          _switchTab(_previousIndex == 1 ? 0 : _previousIndex),
+                    ),
+                    LibraryScreen(
+                      appState: state,
+                      onOpenDrawing: () => _switchTab(1),
+                    ),
+                    CollectionScreen(
+                      appState: state,
+                      onOpenDrawing: () => _switchTab(1),
+                      onOpenLibrary: () => _switchTab(2),
+                    ),
+                  ],
                 ),
+              ),
+            ],
+          ),
+        ),
+        bottomNavigationBar: _currentIndex == 1
+            ? null
+            : SafeArea(
+                top: false,
                 child: Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: Responsive.horizontalPadding(context),
-                    vertical: 8,
+                  padding: EdgeInsets.fromLTRB(
+                    Responsive.horizontalPadding(context),
+                    10,
+                    Responsive.horizontalPadding(context),
+                    14,
                   ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      // Logo & Brand using official sketchtale-widget.png (pulses when loading)
-                      Expanded(
-                        child: Row(
-                          children: [
-                            if (state.isAnyLoading)
-                              const AppLoadingLogo(size: 38)
-                            else
-                              Image.asset(
-                                'assets/images/sketchtale-widget.png',
-                                width: 38,
-                                height: 38,
-                                fit: BoxFit.contain,
-                                errorBuilder: (_, _, _) => const Icon(
-                                  Icons.auto_stories_rounded,
-                                  size: 28,
-                                  color: AppColors.primaryContainer,
-                                ),
+                  child: Center(
+                    heightFactor: 1.0,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 560),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(24),
+                        child: BackdropFilter(
+                          filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                          child: Container(
+                            height: 66,
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                            decoration: BoxDecoration(
+                              color: AppColors.surfaceContainerLowest
+                                  .withValues(alpha: 0.88),
+                              borderRadius: BorderRadius.circular(24),
+                              border: Border.all(
+                                color: AppColors.outline,
+                                width: 1.2,
                               ),
-                            const SizedBox(width: 10),
+                              boxShadow: const [
+                                BoxShadow(
+                                  color: Color(0x16001050),
+                                  offset: Offset(0, 4),
+                                  blurRadius: 16,
+                                ),
+                              ],
+                            ),
+                            child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceAround,
+                          children: [
+                            // Tab 0: Khám phá
                             Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Text(
-                                    'SketchTale',
-                                    style: AppTypography.headlineSm(
-                                      color: AppColors.onSurface,
-                                    ),
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  Text(
-                                    _getTabSubtitle(),
-                                    style: AppTypography.labelSm(
-                                      color: AppColors.onSurfaceVariant,
-                                    ),
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ],
+                              child: _buildBottomNavItem(
+                                index: 0,
+                                icon: Icons.explore_rounded,
+                                label: 'Khám Phá',
+                                isSelected: _currentIndex == 0,
+                              ),
+                            ),
+                            // Tab 1: Vẽ tranh
+                            Expanded(
+                              child: _buildBottomNavItem(
+                                index: 1,
+                                icon: Icons.palette_rounded,
+                                label: 'Bé Vẽ',
+                                isSelected: _currentIndex == 1,
+                              ),
+                            ),
+                            // Tab 2: Thư viện
+                            Expanded(
+                              child: _buildBottomNavItem(
+                                index: 2,
+                                icon: Icons.menu_book_rounded,
+                                label: 'Kho Truyện',
+                                isSelected: _currentIndex == 2,
+                              ),
+                            ),
+                            // Tab 3: Hồ sơ bé
+                            Expanded(
+                              child: _buildBottomNavItem(
+                                index: 3,
+                                icon: Icons.stars_rounded,
+                                label: 'Góc Của Bé',
+                                isSelected: _currentIndex == 3,
                               ),
                             ),
                           ],
                         ),
-                      ),
-
-                      // Actions: Profile avatar
-                      GestureDetector(
-                        onTap: _showProfileMenu,
-                        child: Container(
-                          width: 38,
-                          height: 38,
-                          decoration: BoxDecoration(
-                            color: AppColors.primaryFixed,
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: AppColors.outline,
-                              width: 1.5,
-                            ),
-                            boxShadow: const [
-                              BoxShadow(
-                                color: Color(0x0A001050),
-                                offset: Offset(0, 2),
-                                blurRadius: 4,
-                              ),
-                            ],
-                          ),
-                          child: ClipOval(
-                            child: state.childAvatarAsset.startsWith('http')
-                                ? Image.network(
-                                    state.childAvatarAsset,
-                                    width: 38,
-                                    height: 38,
-                                    fit: BoxFit.contain,
-                                    errorBuilder: (_, _, _) => const Icon(
-                                      Icons.person_rounded,
-                                      size: 22,
-                                      color: AppColors.primary,
-                                    ),
-                                  )
-                                : Image.asset(
-                                    state.childAvatarAsset,
-                                    width: 38,
-                                    height: 38,
-                                    fit: BoxFit.contain,
-                                    errorBuilder: (_, _, _) => const Icon(
-                                      Icons.person_rounded,
-                                      size: 22,
-                                      color: AppColors.primary,
-                                    ),
-                                  ),
                           ),
                         ),
                       ),
-                    ],
+                    ),
                   ),
                 ),
               ),
-            ),
-          ),
-        ),
       ),
-      body: Column(
-        children: [
-          Expanded(
-            child: IndexedStack(
-              index: _currentIndex,
-              children: [
-                HomeScreen(
-                  appState: state,
-                  onOpenDrawing: () => setState(() => _currentIndex = 1),
-                  onOpenLibrary: () => setState(() => _currentIndex = 2),
-                ),
-                DrawingScreen(
-                  appState: state,
-                  onOpenCollection: () => setState(() => _currentIndex = 3),
-                ),
-                LibraryScreen(
-                  appState: state,
-                  onOpenDrawing: () => setState(() => _currentIndex = 1),
-                ),
-                CollectionScreen(
-                  appState: state,
-                  onOpenDrawing: () => setState(() => _currentIndex = 1),
-                  onOpenLibrary: () => setState(() => _currentIndex = 2),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-      bottomNavigationBar: SafeArea(
-        top: false,
-        child: Container(
-          height: 68,
-          decoration: BoxDecoration(
-            color: AppColors.surfaceContainerLowest.withValues(alpha: 0.92),
-            border: const Border(
-              top: BorderSide(color: AppColors.outline, width: 1.5),
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: const Color(0x14001050),
-                offset: const Offset(0, -4),
-                blurRadius: 16,
-              ),
-            ],
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: [
-              // Tab 0: Khám phá
-              Expanded(
-                child: _buildBottomNavItem(
-                  index: 0,
-                  icon: Icons.explore_rounded,
-                  label: 'Khám Phá',
-                  isSelected: _currentIndex == 0,
-                ),
-              ),
-              // Tab 1: Vẽ tranh
-              Expanded(
-                child: _buildBottomNavItem(
-                  index: 1,
-                  icon: Icons.palette_rounded,
-                  label: 'Bé Vẽ',
-                  isSelected: _currentIndex == 1,
-                ),
-              ),
-              // Tab 2: Thư viện
-              Expanded(
-                child: _buildBottomNavItem(
-                  index: 2,
-                  icon: Icons.menu_book_rounded,
-                  label: 'Kho Truyện',
-                  isSelected: _currentIndex == 2,
-                ),
-              ),
-              // Tab 3: Hồ sơ bé
-              Expanded(
-                child: _buildBottomNavItem(
-                  index: 3,
-                  icon: Icons.stars_rounded,
-                  label: 'Góc Của Bé',
-                  isSelected: _currentIndex == 3,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
+    );
   }
 
   Widget _buildBottomNavItem({
     required int index,
     required IconData icon,
+    String? imageAsset,
     required String label,
     required bool isSelected,
   }) {
     return GestureDetector(
-      onTap: () => setState(() => _currentIndex = index),
+      onTap: () => _switchTab(index),
       behavior: HitTestBehavior.opaque,
       child: Center(
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 160),
           padding: isSelected
-              ? const EdgeInsets.symmetric(horizontal: 12, vertical: 6)
-              : const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              ? const EdgeInsets.symmetric(horizontal: 12, vertical: 5)
+              : const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
           decoration: isSelected
               ? BoxDecoration(
                   color: AppColors.primaryFixed,
@@ -518,13 +478,28 @@ class _MainShellScreenState extends State<MainShellScreen> {
             mainAxisSize: MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(
-                icon,
-                size: isSelected ? 26 : 24,
-                color: isSelected
-                    ? const Color(0xFF92400E)
-                    : AppColors.onSurfaceVariant,
-              ),
+              if (imageAsset != null)
+                Image.asset(
+                  imageAsset,
+                  width: isSelected ? 24 : 22,
+                  height: isSelected ? 24 : 22,
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, _, _) => Icon(
+                    icon,
+                    size: isSelected ? 24 : 22,
+                    color: isSelected
+                        ? const Color(0xFF92400E)
+                        : AppColors.onSurfaceVariant,
+                  ),
+                )
+              else
+                Icon(
+                  icon,
+                  size: isSelected ? 24 : 22,
+                  color: isSelected
+                      ? const Color(0xFF92400E)
+                      : AppColors.onSurfaceVariant,
+                ),
               const SizedBox(height: 2),
               FittedBox(
                 fit: BoxFit.scaleDown,
@@ -532,7 +507,8 @@ class _MainShellScreenState extends State<MainShellScreen> {
                   label,
                   maxLines: 1,
                   style: TextStyle(
-                    fontSize: isSelected ? 12 : 11,
+                    fontSize: isSelected ? 11.5 : 11,
+                    height: 1.15,
                     fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
                     color: isSelected
                         ? const Color(0xFF92400E)

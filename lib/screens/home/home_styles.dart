@@ -24,7 +24,7 @@ class HomeStyles {
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
     ),
-    borderRadius: BorderRadius.circular(26),
+    borderRadius: BorderRadius.circular(24),
     border: Border.all(color: const Color(0xFFFBBF24), width: 1.8),
     boxShadow: const [
       BoxShadow(
@@ -41,7 +41,7 @@ class HomeStyles {
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
     ),
-    borderRadius: BorderRadius.circular(26),
+    borderRadius: BorderRadius.circular(24),
     border: Border.all(color: const Color(0xFF34D399), width: 1.8),
     boxShadow: const [
       BoxShadow(
@@ -54,7 +54,7 @@ class HomeStyles {
 
   static BoxDecoration gateCardDecoration = BoxDecoration(
     color: AppColors.surfaceContainerLowest,
-    borderRadius: BorderRadius.circular(26),
+    borderRadius: BorderRadius.circular(24),
     border: Border.all(color: AppColors.outline, width: 1.5),
     boxShadow: const [
       BoxShadow(
@@ -71,7 +71,7 @@ class HomeStyles {
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
     ),
-    borderRadius: BorderRadius.circular(28),
+    borderRadius: BorderRadius.circular(24),
     border: Border.all(color: const Color(0xFFFBBF24), width: 2.2),
     boxShadow: const [
       BoxShadow(
@@ -88,7 +88,7 @@ class HomeStyles {
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
     ),
-    borderRadius: BorderRadius.circular(28),
+    borderRadius: BorderRadius.circular(24),
     border: Border.all(color: const Color(0xFF38BDF8), width: 2.2),
     boxShadow: const [
       BoxShadow(
@@ -101,7 +101,7 @@ class HomeStyles {
 
   static BoxDecoration todayStoryCardDecoration = BoxDecoration(
     color: AppColors.surfaceContainerLowest,
-    borderRadius: BorderRadius.circular(16),
+    borderRadius: BorderRadius.circular(24),
     border: Border.all(color: AppColors.outline, width: 1.0),
     boxShadow: const [
       BoxShadow(

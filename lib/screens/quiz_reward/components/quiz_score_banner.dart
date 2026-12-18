@@ -16,6 +16,7 @@ class QuizScoreBanner extends StatelessWidget {
   final VoidCallback onBack;
   final VoidCallback onPlayAudio;
   final bool isPlayingAudio;
+  final bool hasAnsweredCurrentQuestion;
 
   const QuizScoreBanner({
     super.key,
@@ -29,15 +30,20 @@ class QuizScoreBanner extends StatelessWidget {
     required this.onBack,
     required this.onPlayAudio,
     this.isPlayingAudio = false,
+    this.hasAnsweredCurrentQuestion = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final int safeTotal = totalQuizzes > 0 ? totalQuizzes : 1;
-    final double clampedProgress = (currentQuizIndex / safeTotal).clamp(
+    final int completedSteps =
+        (currentQuizIndex + (hasAnsweredCurrentQuestion ? 1 : 0))
+            .clamp(0, safeTotal);
+    final double clampedProgress = (completedSteps / safeTotal).clamp(
       0.0,
       1.0,
     );
+    final bool isCompletedAll = completedSteps >= safeTotal;
     final bool isAtFinalGoal = currentQuizIndex >= safeTotal - 1;
 
     return Column(
@@ -131,17 +137,19 @@ class QuizScoreBanner extends StatelessWidget {
                       vertical: 3,
                     ),
                     decoration: BoxDecoration(
-                      color: isAtFinalGoal
+                      color: isCompletedAll
                           ? const Color(0xFFD1FAE5)
                           : const Color(0xFFFEF3C7),
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Text(
-                      isAtFinalGoal ? 'Đã về đích' : 'Về đích',
+                      isCompletedAll
+                          ? 'Đã về đích!'
+                          : (isAtFinalGoal ? 'Câu cuối rồi!' : 'Về đích'),
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w800,
-                        color: isAtFinalGoal
+                        color: isCompletedAll
                             ? const Color(0xFF065F46)
                             : const Color(0xFF92400E),
                       ),
@@ -158,9 +166,16 @@ class QuizScoreBanner extends StatelessWidget {
                   final trackWidth = constraints.maxWidth;
                   const double mascotSize = 36.0;
                   const double giftSize = 38.0;
-                  final double usableWidth = trackWidth - mascotSize - giftSize;
+                  final double usableWidth =
+                      (trackWidth - mascotSize - giftSize).clamp(0.0, trackWidth);
                   final double mascotLeft = (usableWidth * clampedProgress)
                       .clamp(0.0, usableWidth);
+                  final double maxBarWidth =
+                      (trackWidth - giftSize / 2 - 12).clamp(14.0, trackWidth);
+                  final double activeBarWidth = isCompletedAll
+                      ? maxBarWidth
+                      : (mascotLeft + mascotSize / 2 - 12)
+                          .clamp(14.0, maxBarWidth);
 
                   return SizedBox(
                     height: 50,
@@ -183,11 +198,10 @@ class QuizScoreBanner extends StatelessWidget {
                         // Thanh tiến độ đã chạy qua (Road track active)
                         Positioned(
                           left: 12,
-                          width: (mascotLeft + mascotSize / 2).clamp(
-                            14.0,
-                            trackWidth - giftSize / 2,
-                          ),
-                          child: Container(
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 550),
+                            curve: Curves.easeOutCubic,
+                            width: activeBarWidth,
                             height: 14,
                             decoration: BoxDecoration(
                               gradient: const LinearGradient(
@@ -248,11 +262,11 @@ class QuizScoreBanner extends StatelessWidget {
                               height: giftSize,
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
-                                color: isAtFinalGoal
+                                color: isCompletedAll
                                     ? const Color(0xFFFEF08A)
                                     : Colors.white,
                                 border: Border.all(
-                                  color: isAtFinalGoal
+                                  color: isCompletedAll
                                       ? const Color(0xFFEAB308)
                                       : const Color(0xFFCBD5E1),
                                   width: 2,
@@ -267,11 +281,11 @@ class QuizScoreBanner extends StatelessWidget {
                               ),
                               child: Center(
                                 child: Icon(
-                                  isAtFinalGoal
+                                  isCompletedAll
                                       ? Icons.emoji_events_rounded
                                       : Icons.flag_rounded,
                                   size: 20,
-                                  color: isAtFinalGoal
+                                  color: isCompletedAll
                                       ? const Color(0xFFD97706)
                                       : const Color(0xFF2563EB),
                                 ),
@@ -298,9 +312,11 @@ class QuizScoreBanner extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    isAtFinalGoal
-                        ? 'Sắp cán đích thành công!'
-                        : 'Sắp về đích rồi!',
+                    isCompletedAll
+                        ? 'Bé đã cán đích thành công!'
+                        : (isAtFinalGoal
+                            ? 'Sắp cán đích rồi!'
+                            : 'Cố lên bé nhé!'),
                     style: const TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.bold,

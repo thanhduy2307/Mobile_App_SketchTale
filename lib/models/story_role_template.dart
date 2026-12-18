@@ -14,6 +14,9 @@ class StoryRoleTemplate {
   final bool allowCustomCharacter;
   final bool requiresParentApproval;
   final String? defaultAssetUrl;
+  final CharTypeCategory? category;
+  final bool canFly;
+  final bool canSwim;
   final int? status;
   final String? createdAt;
   final String? createBy;
@@ -29,6 +32,9 @@ class StoryRoleTemplate {
     this.allowCustomCharacter = true,
     this.requiresParentApproval = false,
     this.defaultAssetUrl,
+    this.category,
+    this.canFly = false,
+    this.canSwim = false,
     this.status,
     this.createdAt,
     this.createBy,
@@ -57,6 +63,21 @@ class StoryRoleTemplate {
   /// Kid-friendly role title
   String get roleTitleWithEmoji {
     return roleName;
+  }
+
+  /// Danh sách nhãn đặc điểm vai diễn (Category, CanFly, CanSwim) từ Backend
+  List<String> get traitBadges {
+    final badges = <String>[];
+    if (category != null) {
+      badges.add(category!.displayName);
+    }
+    if (canFly) {
+      badges.add('Biết bay');
+    }
+    if (canSwim) {
+      badges.add('Biết bơi');
+    }
+    return badges;
   }
 
   /// Kid-friendly type badge
@@ -92,6 +113,13 @@ class StoryRoleTemplate {
       requiresParentApproval: json['requiresParentApproval'] == true ||
           json['requiresParentApproval']?.toString() == 'true',
       defaultAssetUrl: json['defaultAssetUrl']?.toString(),
+      category: CharTypeCategory.fromValue(json['category'] ?? json['Category']),
+      canFly: json['canFly'] == true ||
+          json['CanFly'] == true ||
+          json['canFly']?.toString().toLowerCase() == 'true',
+      canSwim: json['canSwim'] == true ||
+          json['CanSwim'] == true ||
+          json['canSwim']?.toString().toLowerCase() == 'true',
       status: json['status'] is int ? json['status'] as int : null,
       createdAt: json['createdAt']?.toString(),
       createBy: json['createBy']?.toString(),
@@ -110,6 +138,9 @@ class StoryRoleTemplate {
       'allowCustomCharacter': allowCustomCharacter,
       'requiresParentApproval': requiresParentApproval,
       'defaultAssetUrl': defaultAssetUrl,
+      if (category != null) 'category': category!.index,
+      'canFly': canFly,
+      'canSwim': canSwim,
       'status': status,
       'createdAt': createdAt,
       'createBy': createBy,
@@ -127,6 +158,9 @@ class StoryRoleTemplate {
     bool? allowCustomCharacter,
     bool? requiresParentApproval,
     String? defaultAssetUrl,
+    CharTypeCategory? category,
+    bool? canFly,
+    bool? canSwim,
     int? status,
     String? createdAt,
     String? createBy,
@@ -142,6 +176,9 @@ class StoryRoleTemplate {
       allowCustomCharacter: allowCustomCharacter ?? this.allowCustomCharacter,
       requiresParentApproval: requiresParentApproval ?? this.requiresParentApproval,
       defaultAssetUrl: defaultAssetUrl ?? this.defaultAssetUrl,
+      category: category ?? this.category,
+      canFly: canFly ?? this.canFly,
+      canSwim: canSwim ?? this.canSwim,
       status: status ?? this.status,
       createdAt: createdAt ?? this.createdAt,
       createBy: createBy ?? this.createBy,

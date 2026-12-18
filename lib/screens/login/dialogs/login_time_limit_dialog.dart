@@ -5,8 +5,17 @@ import '../../../theme/app_theme.dart';
 /// Hiển thị linh vật hoạt họa nhắc nhở bé nghỉ ngơi đôi mắt
 class LoginTimeLimitDialog extends StatefulWidget {
   final VoidCallback onAcknowledge;
+  final bool isLockedMode;
+  final Future<void> Function()? onRefreshLimit;
+  final Future<void> Function()? onLogout;
 
-  const LoginTimeLimitDialog({super.key, required this.onAcknowledge});
+  const LoginTimeLimitDialog({
+    super.key,
+    required this.onAcknowledge,
+    this.isLockedMode = false,
+    this.onRefreshLimit,
+    this.onLogout,
+  });
 
   static Future<void> show(
     BuildContext context, {
@@ -32,6 +41,19 @@ class _LoginTimeLimitDialogState extends State<LoginTimeLimitDialog>
     with SingleTickerProviderStateMixin {
   late final AnimationController _bounceController;
   late final Animation<double> _bounceAnimation;
+  bool _isRefreshing = false;
+
+  Future<void> _handleRefreshLimit() async {
+    if (_isRefreshing || widget.onRefreshLimit == null) return;
+    setState(() => _isRefreshing = true);
+    try {
+      await widget.onRefreshLimit!.call();
+    } finally {
+      if (mounted) {
+        setState(() => _isRefreshing = false);
+      }
+    }
+  }
 
   @override
   void initState() {
@@ -62,7 +84,6 @@ class _LoginTimeLimitDialogState extends State<LoginTimeLimitDialog>
       insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
       child: Container(
         constraints: const BoxConstraints(maxWidth: 400),
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 26),
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(32),
@@ -75,9 +96,13 @@ class _LoginTimeLimitDialogState extends State<LoginTimeLimitDialog>
             ),
           ],
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
+        child: Stack(
           children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 26),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
             // Linh vật nhấp nhô vui nhộn kèm huy hiệu đồng hồ báo thức
             AnimatedBuilder(
               animation: _bounceAnimation,
@@ -191,39 +216,120 @@ class _LoginTimeLimitDialogState extends State<LoginTimeLimitDialog>
                 'Bé yêu ơi, hôm nay bé đã vui chơi và đọc sách đủ thời lượng rồi!\n\n'
                 'Đôi mắt của bé cần được nghỉ ngơi để luôn sáng khỏe. Bé hãy vận động hoặc đi ngủ sớm, ngày mai chúng mình lại cùng phiêu lưu tiếp nhé!',
                 style: TextStyle(
-                  color: Color(0xFF4B5563),
-                  fontSize: 13.5,
+                  color: Color(0xFF1F2937),
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
                   height: 1.55,
                 ),
                 textAlign: TextAlign.center,
               ),
             ),
-            const SizedBox(height: 22),
+            const SizedBox(height: 20),
 
-            // Nút bấm xác nhận
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                onPressed: widget.onAcknowledge,
-                icon: const Icon(Icons.bedtime_rounded, size: 20, color: Colors.white),
-                label: const Text(
-                  'Dạ Vâng, Bé Nghỉ Ngơi Ngay!',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.white,
+            // Khi hết giờ (isLockedMode): khóa hoàn toàn, không cho đăng xuất hay tải lại giờ chơi
+            if (widget.isLockedMode)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 12,
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFEF3C7),
+                  borderRadius: BorderRadius.circular(9999),
+                  border: Border.all(
+                    color: const Color(0xFFF59E0B),
+                    width: 1.5,
                   ),
                 ),
-                style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.secondary,
-                  elevation: 2,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(9999),
+                child: const Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      Icons.lock_clock_rounded,
+                      size: 19,
+                      color: Color(0xFF92400E),
+                    ),
+                    SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        'Ứng dụng tạm khóa đến ngày mai',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF92400E),
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            else
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: widget.onAcknowledge,
+                  icon: const Icon(Icons.bedtime_rounded, size: 20, color: Colors.white),
+                  label: const Text(
+                    'Dạ Vâng, Bé Nghỉ Ngơi Ngay!',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
                   ),
-                  padding: const EdgeInsets.symmetric(vertical: 13),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.secondary,
+                    elevation: 2,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(9999),
+                    ),
+                    padding: const EdgeInsets.symmetric(vertical: 13),
+                  ),
                 ),
               ),
-            ),
+          ],
+        ),
+      ),
+            if (widget.isLockedMode && widget.onRefreshLimit != null)
+              Positioned(
+                top: 14,
+                right: 14,
+                child: Tooltip(
+                  message: 'Tải lại giờ chơi',
+                  child: Material(
+                    color: const Color(0xFFFEF3C7),
+                    shape: const CircleBorder(
+                      side: BorderSide(color: Color(0xFFF59E0B), width: 1.5),
+                    ),
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: _isRefreshing ? null : _handleRefreshLimit,
+                      child: SizedBox(
+                        width: 40,
+                        height: 40,
+                        child: Center(
+                          child: _isRefreshing
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2.2,
+                                    color: Color(0xFF92400E),
+                                  ),
+                                )
+                              : const Icon(
+                                  Icons.refresh_rounded,
+                                  size: 22,
+                                  color: Colors.black,
+                                ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
           ],
         ),
       ),

@@ -26,6 +26,19 @@ class QuizRewardController extends ChangeNotifier {
   ReadingLogQuizSummary? quizSummary;
   SubmitQuizAnswerResult? lastSubmitResult;
 
+  // Trạng thái theo dõi lượt trả lời (1 lần / câu)
+  int correctAnswersCount = 0;
+  int? answeredIndex;
+  bool get hasAnsweredCurrentQuestion => answeredIndex != null;
+
+  int get starsCount {
+    if (totalQuizzes == 0) return 3;
+    final ratio = correctAnswersCount / totalQuizzes;
+    if (ratio >= 0.99) return 3;
+    if (ratio >= 0.5) return 2;
+    return 1;
+  }
+
   // Safe-to-Fail UX state
   final Set<int> disabledOptionIndices = {};
   int? correctSelectedIndex;
@@ -39,6 +52,24 @@ class QuizRewardController extends ChangeNotifier {
     quizzes = story.allQuizzes;
     templates = story.quizTemplates;
     questionTimer.start();
+  }
+
+  /// Làm lại bài quiz từ đầu
+  void replayQuiz() {
+    currentQuizIndex = 0;
+    correctAnswersCount = 0;
+    answeredIndex = null;
+    disabledOptionIndices.clear();
+    correctSelectedIndex = null;
+    selectedOptionIndex = 0;
+    rewardClaimed = false;
+    showHint = false;
+    questionTimer
+      ..reset()
+      ..start();
+    _audioService.pauseAudio();
+    isPlayingAudio = false;
+    notifyListeners();
   }
 
   QuizQuestion getCurrentQuiz(Story story) {
@@ -99,10 +130,11 @@ class QuizRewardController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Tự động chuyển câu tiếp theo (Safe-to-Fail UX sau 1.5s)
+  /// Tự động chuyển câu tiếp theo (Safe-to-Fail UX sau 1.5s - 2.0s)
   void nextQuestion(BuildContext context, {AppState? appState}) {
     if (!isLastQuestion) {
       currentQuizIndex++;
+      answeredIndex = null;
       disabledOptionIndices.clear();
       correctSelectedIndex = null;
       selectedOptionIndex = 0;
@@ -136,11 +168,23 @@ class QuizRewardController extends ChangeNotifier {
       appState.syncCompletedStoriesFromBackend();
     }
 
+    final message = (correctAnswersCount == totalQuizzes)
+        ? 'Hoan hô! Bé thật thông minh khi đã trả lời đúng tất cả câu đố!'
+        : (correctAnswersCount > 0
+            ? 'Bé đã hoàn thành bài quiz rất tốt! Cùng tiếp tục phát huy nhé!'
+            : 'Bé đã rất nỗ lực! Hãy đọc lại truyện và thử lại nhé!');
+
     QuizCorrectDialog.show(
       context,
       quiz: quiz,
-      celebrationMessage: 'Hoan hô bé đã hoàn thành xuất sắc tất cả câu đố!',
+      celebrationMessage: message,
+      totalQuestions: totalQuizzes,
+      correctCount: correctAnswersCount,
+      starsCount: starsCount,
       isLastQuestion: true,
+      onReplayQuiz: () {
+        replayQuiz();
+      },
       onNext: () {
         // Đọc truyện khác: Quay về Thư Viện truyện (màn hình chính)
         Navigator.of(context).popUntil((route) => route.isFirst);
@@ -152,8 +196,7 @@ class QuizRewardController extends ChangeNotifier {
     );
   }
 
-  /// Xu ly chon dap an truc tiep theo quy tac "Khong phat khi sai"
-  /// Khong khoa o dap an sai; neu be chon lai o sai van cho phep va nhac be.
+  /// Xử lý chọn đáp án: Mỗi câu bé CHỈ ĐƯỢC CHỌN 1 LẦN DUY NHẤT
   Future<void> handleOptionSelection({
     required int index,
     required BuildContext context,
@@ -161,10 +204,19 @@ class QuizRewardController extends ChangeNotifier {
     required Story story,
     required String? readingLogId,
   }) async {
-    if (correctSelectedIndex != null) return;
+    if (answeredIndex != null) return;
+    answeredIndex = index;
 
     final quiz = getCurrentQuiz(story);
     final bool isCorrect = (index == quiz.correctIndex);
+    if (isCorrect) {
+      correctSelectedIndex = index;
+      correctAnswersCount++;
+    } else {
+      disabledOptionIndices.add(index);
+    }
+    rewardClaimed = true;
+    notifyListeners();
 
     // 1. Xac dinh storyQuizTemplateId
     final tpl = currentTemplate;
@@ -178,121 +230,139 @@ class QuizRewardController extends ChangeNotifier {
       }
     }
 
-    // 2. Xac dinh readingLogId
-    String? effectiveLogId = readingLogId ?? activeReadingLogId;
+    // 2. Xac dinh va dam bao readingLogId hop le tren Backend
+    final effectiveLogId = await _ensureValidReadingLogId(
+      appState: appState,
+      storyId: story.id,
+      candidateLogId: readingLogId,
+    );
+
+    // 2b. Ghi nhan ngay ket qua cau tra loi vao AppState (de Goc Cua Be hien thi tuc thi)
+    final optionLabels = quiz.options.isNotEmpty
+        ? quiz.options
+        : quiz.optionDetails.map((e) => e.title).toList();
+    await appState.recordQuizAnswerLocally(
+      readingLogId: (effectiveLogId != null && AppConfig.isValidUuid(effectiveLogId))
+          ? effectiveLogId
+          : 'local-quiz-${story.id}',
+      story: story,
+      storyQuizTemplateId: targetQuizId,
+      questionText: quiz.questionText,
+      questionPicUrl: questionPicUrl,
+      options: optionLabels,
+      selectedOptionIndex: index,
+      correctOptionIndex: quiz.correctIndex,
+      isCorrect: isCorrect,
+      responseTimeSeconds: questionTimer.elapsed.inSeconds,
+      totalQuestions: totalQuizzes,
+    );
+
     if (effectiveLogId == null || !AppConfig.isValidUuid(effectiveLogId)) {
-      for (final log in appState.completedReadingLogs) {
-        if (log.storyTemplateId.toLowerCase() == story.id.toLowerCase() ||
-            log.generatedStoryId.toLowerCase() == story.id.toLowerCase()) {
-          if (AppConfig.isValidUuid(log.id)) {
-            effectiveLogId = log.id;
-            activeReadingLogId = log.id;
-            break;
-          }
-        }
-      }
-    }
-
-    // 3. Neu van chua co phien doc hop le, tu dong tao phien doc moi tren backend
-    if (effectiveLogId == null || !AppConfig.isValidUuid(effectiveLogId)) {
-      final storyCandidateId = (story.id.isNotEmpty && AppConfig.isValidUuid(story.id)) ? story.id : '';
-      if (storyCandidateId.isNotEmpty) {
-        try {
-          final started = await ReadingLogService.startReadingSession(
-            generatedStoryId: storyCandidateId,
-            token: appState.authToken,
-          );
-          if (started != null && AppConfig.isValidUuid(started.id)) {
-            effectiveLogId = started.id;
-            activeReadingLogId = started.id;
-          }
-        } catch (e) {
-          if (kDebugMode) {
-            debugPrint('[QuizRewardController] Loi tao reading log tu dong: $e');
-          }
-        }
-      }
-    }
-
-    final logIdToSend = (effectiveLogId != null && AppConfig.isValidUuid(effectiveLogId))
-        ? effectiveLogId
-        : '00000000-0000-0000-0000-000000000000';
-
-    if (isCorrect) {
-      correctSelectedIndex = index;
-      rewardClaimed = true;
-      notifyListeners();
-
-      // Ghi nhan dap an dung len Backend (POST /api/child-quiz-answers)
       if (kDebugMode) {
         debugPrint(
-          '[QuizRewardController] Submitting CORRECT answer to POST /api/child-quiz-answers: '
-          'readingLogId=$logIdToSend, quizId=$targetQuizId, option=$index',
+          '[QuizRewardController] Khong the tao readingLogId hop le cho story=${story.id}, da luu cuc bo.',
         );
       }
+      return;
+    }
 
-      QuizService.submitAnswer(
-        readingLogId: logIdToSend,
-        storyQuizTemplateId: targetQuizId,
-        selectedOptionIndex: index,
-        responseTimeSeconds: questionTimer.elapsed.inSeconds,
-        childProfileId: appState.effectiveChildProfileId,
+    // 3. Ghi nhan cau tra loi (ca DUNG lan SAI) len Backend (POST /api/child-quiz-answers)
+    if (kDebugMode) {
+      debugPrint(
+        '[QuizRewardController] Submitting ${isCorrect ? "CORRECT" : "WRONG"} answer to POST /api/child-quiz-answers: '
+        'readingLogId=$effectiveLogId, quizId=$targetQuizId, option=$index',
+      );
+    }
+
+    final res = await QuizService.submitAnswer(
+      readingLogId: effectiveLogId,
+      storyQuizTemplateId: targetQuizId,
+      selectedOptionIndex: index,
+      responseTimeSeconds: questionTimer.elapsed.inSeconds,
+      childProfileId: appState.effectiveChildProfileId,
+      token: appState.authToken,
+    );
+
+    if (res != null) {
+      lastSubmitResult = res;
+      if (res.isQuizCompleted && res.stars > 0) {
+        appState.addStars(res.stars);
+      }
+      QuizService.fetchReadingLogSummary(
+        effectiveLogId,
         token: appState.authToken,
-      ).then((res) {
-        if (res != null) {
-          lastSubmitResult = res;
-          if (res.isQuizCompleted && res.stars > 0) {
-            appState.addStars(res.stars);
-          }
-          if (AppConfig.isValidUuid(logIdToSend) &&
-              logIdToSend != '00000000-0000-0000-0000-000000000000') {
-            QuizService.fetchReadingLogSummary(
-              logIdToSend,
-              token: appState.authToken,
-            ).then((summary) {
-              if (summary != null) {
-                quizSummary = summary;
-                notifyListeners();
-              }
-            });
-          }
-          if (res.isQuizCompleted) {
-            appState.markStoryCompleted(story.id);
-            appState.syncCompletedStoriesFromBackend();
-            final childId = appState.effectiveChildProfileId;
-            if (AppConfig.isValidUuid(childId)) {
-              QuizService.fetchChildQuizHistory(childId!, token: appState.authToken);
-            }
-          }
+      ).then((summary) {
+        if (summary != null) {
+          final enriched = summary.copyWith(
+            storyId: story.id,
+            storyTitle: story.title,
+          );
+          quizSummary = enriched;
+          appState.mergeRemoteQuizHistory([enriched]);
+          notifyListeners();
         }
       });
-    } else {
-      final isFirstWrongAttemptOnOption = disabledOptionIndices.add(index);
-      notifyListeners();
-
-      // Ghi nhan lan thu sai dau tien cua o nay len Backend (POST /api/child-quiz-answers)
-      if (isFirstWrongAttemptOnOption) {
-        if (kDebugMode) {
-          debugPrint(
-            '[QuizRewardController] Submitting WRONG attempt to POST /api/child-quiz-answers: '
-            'readingLogId=$logIdToSend, quizId=$targetQuizId, option=$index',
-          );
-        }
-
-        QuizService.submitAnswer(
-          readingLogId: logIdToSend,
-          storyQuizTemplateId: targetQuizId,
-          selectedOptionIndex: index,
-          responseTimeSeconds: questionTimer.elapsed.inSeconds,
-          childProfileId: appState.effectiveChildProfileId,
+      if (res.isQuizCompleted || isLastQuestion) {
+        await ReadingLogService.completeReadingSession(
+          readingLogId: effectiveLogId,
           token: appState.authToken,
-        ).then((res) {
-          if (res != null) {
-            lastSubmitResult = res;
-          }
-        });
+        );
+        appState.markStoryCompleted(story.id);
+        await appState.syncCompletedStoriesFromBackend();
+        await appState.syncQuizHistoryFromBackend();
       }
     }
+  }
+
+  Future<String?> _ensureValidReadingLogId({
+    required AppState appState,
+    required String storyId,
+    String? candidateLogId,
+  }) async {
+    String? effectiveLogId = candidateLogId ?? activeReadingLogId;
+    if (effectiveLogId != null && AppConfig.isValidUuid(effectiveLogId)) {
+      activeReadingLogId = effectiveLogId;
+      return effectiveLogId;
+    }
+
+    // 1. Tra trong danh sach phien doc da co cua be
+    final cleanStoryId = storyId.toLowerCase().trim();
+    String? matchedGenId;
+    for (final log in appState.completedReadingLogs) {
+      if (log.storyTemplateId.toLowerCase().trim() == cleanStoryId ||
+          log.generatedStoryId.toLowerCase().trim() == cleanStoryId) {
+        if (AppConfig.isValidUuid(log.generatedStoryId)) {
+          matchedGenId = log.generatedStoryId;
+        }
+        if (AppConfig.isValidUuid(log.id)) {
+          activeReadingLogId = log.id;
+          return log.id;
+        }
+      }
+    }
+
+    // 2. Neu chua co ReadingLog, dam bao da co GeneratedStoryId hop le (POST /api/generated-stories/generate)
+    if (AppConfig.isValidUuid(storyId)) {
+      try {
+        final genId = matchedGenId ??
+            await appState.ensureGeneratedStoryId(storyId) ??
+            storyId;
+        final started = await ReadingLogService.startReadingSession(
+          generatedStoryId: genId,
+          token: appState.authToken,
+        );
+        if (started != null && AppConfig.isValidUuid(started.id)) {
+          activeReadingLogId = started.id;
+          return started.id;
+        }
+      } catch (e) {
+        if (kDebugMode) {
+          debugPrint('[QuizRewardController] Loi tao reading log tu dong: $e');
+        }
+      }
+    }
+
+    return null;
   }
 
   /// Phát âm thanh câu hỏi từ file âm thanh CM đã set
@@ -359,8 +429,11 @@ class QuizRewardController extends ChangeNotifier {
         }
 
         if (activeReadingLogId == null) {
+          final genId = matchedGenId ??
+              await appState.ensureGeneratedStoryId(storyId) ??
+              storyId;
           final started = await ReadingLogService.startReadingSession(
-            generatedStoryId: matchedGenId ?? storyId,
+            generatedStoryId: genId,
             token: token,
           );
           if (started != null && AppConfig.isValidUuid(started.id)) {

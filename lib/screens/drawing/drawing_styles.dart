@@ -25,13 +25,16 @@ class DrawingStyles {
   ];
 
   static const List<String> suggestedNames = [
-    'Rồng Cam Bibo',
-    'Dũng Sĩ Hạt Dẻ',
-    'Khủng Long Tí Nị',
-    'Mèo Con Phép Thuật',
-    'Gấu Trúc Dũng Cảm',
-    'Thỏ Trắng Tinh Nghịch',
-    'Sư Tử Lửa Siêu Quậy',
+    'Peter',
+    'Mary',
+    'Leo',
+    'Luna',
+    'Bella',
+    'Max',
+    'Chloe',
+    'Oliver',
+    'Lily',
+    'Milo',
   ];
 
   // ==========================================
@@ -148,27 +151,31 @@ class DrawingStyles {
     padding: const EdgeInsets.symmetric(vertical: 10),
   );
 
-  /// Nút phụ viền xám / cam (Outlined squishy)
+  /// Nút phụ viền đậm tương phản cao (Outlined squishy)
   static final outlineRoundedBtn = OutlinedButton.styleFrom(
+    foregroundColor: const Color(0xFF0F172A),
+    backgroundColor: const Color(0xFFF8FAFC),
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(9999),
     ),
-    padding: const EdgeInsets.symmetric(vertical: 10),
+    padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 14),
     side: const BorderSide(
-      color: AppColors.outline,
-      width: 1.5,
+      color: Color(0xFF1E293B),
+      width: 2.0,
     ),
   );
 
   /// Nút Tạo Lại màu cam viền nổi
   static final regenerateBtn = OutlinedButton.styleFrom(
+    foregroundColor: const Color(0xFF92400E),
+    backgroundColor: const Color(0xFFFFFBEB),
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(9999),
     ),
-    padding: const EdgeInsets.symmetric(vertical: 10),
+    padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 12),
     side: const BorderSide(
-      color: Color(0xFFF59E0B),
-      width: 1.5,
+      color: Color(0xFFD97706),
+      width: 2.0,
     ),
   );
 }

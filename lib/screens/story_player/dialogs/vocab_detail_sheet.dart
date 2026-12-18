@@ -1,34 +1,38 @@
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 
 import '../../../models/models.dart';
 import '../../../theme/app_theme.dart';
 import '../story_player_styles.dart';
 
-/// BottomSheet: Xem chi tiet nghia tu vung & danh dau da hieu
+/// BottomSheet: Xem chi tiet nghia tu vung, phat am that & danh dau da hieu
 /// Tu dong goi API GET /api/story-vocabulary/{id} de dong bo chi tiet tu vung khi mo.
 class VocabDetailSheet extends StatefulWidget {
   final VocabularyTemplate vocab;
   final bool isLearned;
-  final VoidCallback onMarkLearned;
+  final VoidCallback? onMarkLearned;
   final void Function(String msg) onShowToast;
   final Future<VocabularyTemplate> Function(VocabularyTemplate vocab)? onInspectVocab;
+  final ValueChanged<VocabularyTemplate>? onListenAudio;
 
   const VocabDetailSheet({
     super.key,
     required this.vocab,
     required this.isLearned,
-    required this.onMarkLearned,
+    this.onMarkLearned,
     required this.onShowToast,
     this.onInspectVocab,
+    this.onListenAudio,
   });
 
   static Future<void> show(
     BuildContext context, {
     required VocabularyTemplate vocab,
     required bool isLearned,
-    required VoidCallback onMarkLearned,
+    VoidCallback? onMarkLearned,
     required void Function(String msg) onShowToast,
     Future<VocabularyTemplate> Function(VocabularyTemplate vocab)? onInspectVocab,
+    ValueChanged<VocabularyTemplate>? onListenAudio,
   }) {
     return showModalBottomSheet(
       context: context,
@@ -42,6 +46,7 @@ class VocabDetailSheet extends StatefulWidget {
         onMarkLearned: onMarkLearned,
         onShowToast: onShowToast,
         onInspectVocab: onInspectVocab,
+        onListenAudio: onListenAudio,
       ),
     );
   }
@@ -52,19 +57,58 @@ class VocabDetailSheet extends StatefulWidget {
 
 class _VocabDetailSheetState extends State<VocabDetailSheet> {
   late VocabularyTemplate _vocab;
+  AudioPlayer? _audioPlayer;
+  bool _isPlayingAudio = false;
 
   @override
   void initState() {
     super.initState();
     _vocab = widget.vocab;
+    _audioPlayer = AudioPlayer();
+    _audioPlayer?.onPlayerComplete.listen((_) {
+      if (mounted) {
+        setState(() => _isPlayingAudio = false);
+      }
+    });
     _loadLatestDetail();
+  }
+
+  @override
+  void dispose() {
+    _audioPlayer?.dispose();
+    super.dispose();
   }
 
   Future<void> _loadLatestDetail() async {
     if (widget.onInspectVocab == null) return;
     final updated = await widget.onInspectVocab!(widget.vocab);
     if (mounted) {
-      setState(() => _vocab = updated);
+      setState(() => _vocab = updated.mergeWith(_vocab));
+    }
+  }
+
+  Future<void> _handlePlayAudio() async {
+    final vocab = _vocab;
+    if (_isPlayingAudio) {
+      await _audioPlayer?.stop();
+      if (mounted) setState(() => _isPlayingAudio = false);
+      return;
+    }
+
+    // Ghi nhận lượt nghe lên Backend (POST /api/child-vocabulary-progresses/listen)
+    widget.onListenAudio?.call(vocab);
+
+    if (vocab.hasValidAudio) {
+      try {
+        if (mounted) setState(() => _isPlayingAudio = true);
+        await _audioPlayer?.stop();
+        await _audioPlayer?.play(UrlSource(vocab.fullAudioUrl));
+      } catch (_) {
+        if (mounted) setState(() => _isPlayingAudio = false);
+        widget.onShowToast('Chú Gấu Pô phát âm: "${vocab.word}"');
+      }
+    } else {
+      widget.onShowToast('Chú Gấu Pô phát âm: "${vocab.word}"');
     }
   }
 
@@ -72,8 +116,6 @@ class _VocabDetailSheetState extends State<VocabDetailSheet> {
   Widget build(BuildContext context) {
     final vocab = _vocab;
     final isLearned = widget.isLearned;
-    final onMarkLearned = widget.onMarkLearned;
-    final onShowToast = widget.onShowToast;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 18),
       decoration: StoryPlayerStyles.bottomSheetDecoration,
@@ -88,35 +130,73 @@ class _VocabDetailSheetState extends State<VocabDetailSheet> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
-                ),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFEF3C7),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFFDE68A)),
-                ),
-                child: const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.auto_stories_rounded,
-                      size: 15,
-                      color: Color(0xFFD97706),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
                     ),
-                    SizedBox(width: 5),
-                    Text(
-                      'Từ Vựng Kỳ Diệu Của Bé',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF92400E),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFEF3C7),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: const Color(0xFFFDE68A)),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.auto_stories_rounded,
+                          size: 15,
+                          color: Color(0xFFD97706),
+                        ),
+                        SizedBox(width: 5),
+                        Text(
+                          'Từ Vựng Kỳ Diệu Của Bé',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFF92400E),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (isLearned) ...[
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFDCFCE7),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: const Color(0xFF86EFAC)),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.check_circle_rounded,
+                            size: 14,
+                            color: Color(0xFF15803D),
+                          ),
+                          SizedBox(width: 4),
+                          Text(
+                            'Đã học',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF15803D),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],
-                ),
+                ],
               ),
               GestureDetector(
                 onTap: () => Navigator.of(context).pop(),
@@ -129,8 +209,8 @@ class _VocabDetailSheetState extends State<VocabDetailSheet> {
                   ),
                   child: const Icon(
                     Icons.close_rounded,
-                    size: 18,
-                    color: AppColors.onSurfaceVariant,
+                    size: 20,
+                    color: Colors.black,
                   ),
                 ),
               ),
@@ -144,20 +224,55 @@ class _VocabDetailSheetState extends State<VocabDetailSheet> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Expanded(
-                child: Text(
-                  vocab.word,
-                  style: AppTypography.headlineLg(color: AppColors.onSurface),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      vocab.word,
+                      style: AppTypography.headlineLg(color: AppColors.onSurface),
+                    ),
+                    if ((vocab.wordEn != null && vocab.wordEn!.isNotEmpty) ||
+                        (vocab.ipa != null && vocab.ipa!.isNotEmpty))
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Wrap(
+                          spacing: 8,
+                          children: [
+                            if (vocab.wordEn != null && vocab.wordEn!.isNotEmpty)
+                              Text(
+                                vocab.wordEn!,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFF2563EB),
+                                ),
+                              ),
+                            if (vocab.ipa != null && vocab.ipa!.isNotEmpty)
+                              Text(
+                                '/${vocab.ipa}/',
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontStyle: FontStyle.italic,
+                                  color: AppColors.onSurfaceVariant,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                  ],
                 ),
               ),
               IconButton(
-                onPressed: () {
-                  onShowToast('Chú Gấu Pô phát âm: "${vocab.word}"');
-                },
-                tooltip: 'Nghe phát âm',
-                icon: const Icon(
-                  Icons.volume_up_rounded,
-                  color: AppColors.primary,
-                  size: 28,
+                onPressed: _handlePlayAudio,
+                tooltip: _isPlayingAudio ? 'Dừng phát âm' : 'Nghe phát âm',
+                icon: Icon(
+                  _isPlayingAudio
+                      ? Icons.stop_circle_rounded
+                      : Icons.volume_up_rounded,
+                  color: _isPlayingAudio
+                      ? const Color(0xFF0284C7)
+                      : AppColors.primary,
+                  size: 30,
                 ),
               ),
             ],
@@ -195,33 +310,7 @@ class _VocabDetailSheetState extends State<VocabDetailSheet> {
             ),
           ),
 
-          const SizedBox(height: 18),
-
-          // Nút xác nhận đã hiểu
-          Squishy3DButton(
-            onPressed: () {
-              onMarkLearned();
-              Navigator.of(context).pop();
-            },
-            backgroundColor: isLearned
-                ? const Color(0xFF10B981)
-                : AppColors.primaryContainer,
-            bevelColor: isLearned
-                ? const Color(0xFF059669)
-                : const Color(0xFFD97706),
-            height: 48,
-            child: Center(
-              child: Text(
-                isLearned ? 'Bé đã hiểu từ này' : 'Đánh dấu đã hiểu',
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 14,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 10),
         ],
       ),
     );

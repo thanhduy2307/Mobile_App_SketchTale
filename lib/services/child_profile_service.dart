@@ -89,6 +89,48 @@ class ChildProfileService {
     return null;
   }
 
+  /// GET /api/parent-profiles/{parentProfileId}
+  /// Lấy số dư credit hiện tại (`remainingMonthlyCredit`) mới nhất của phụ huynh
+  static Future<int?> fetchParentRemainingCredits(
+    String parentProfileId, {
+    String? token,
+  }) async {
+    if (!AppConfig.isValidUuid(parentProfileId)) return null;
+    final url = Uri.parse(AppConfig.parentProfileUrl(parentProfileId));
+    final headers = _buildHeaders(token);
+
+    try {
+      if (kDebugMode) debugPrint('[ChildProfileService] GET $url');
+      final response = await _client.get(url, headers: headers).timeout(
+            const Duration(seconds: 6),
+          );
+
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        final decoded = jsonDecode(response.body);
+        if (decoded is Map<String, dynamic>) {
+          final data = decoded['data'] is Map<String, dynamic>
+              ? decoded['data'] as Map<String, dynamic>
+              : decoded;
+          final rawCredit = data['remainingMonthlyCredit'] ??
+              data['RemainingMonthlyCredit'] ??
+              data['remainingMonthlyCreditLimit'] ??
+              data['RemainingMonthlyCreditLimit'];
+          if (rawCredit is num) {
+            return rawCredit.toInt();
+          }
+          if (rawCredit != null) {
+            return int.tryParse(rawCredit.toString());
+          }
+        }
+      }
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('[ChildProfileService] Error fetchParentRemainingCredits: $e');
+      }
+    }
+    return null;
+  }
+
   /// 3. PUT /api/child-profiles/{id}
   /// Cập nhật thông tin hồ sơ của bé (UpdateChildProfileDto)
   static Future<bool> updateChildProfile(

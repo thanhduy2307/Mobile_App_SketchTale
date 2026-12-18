@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../models/models.dart';
 import '../../../theme/app_theme.dart';
 import '../../../widgets/app_loading.dart';
+import '../../../widgets/kid_friendly_alert.dart';
 import '../collection_styles.dart';
 
 /// Card hien thi ban nho 3D trong Tu Do cua be
@@ -10,6 +11,7 @@ class CharacterCard extends StatelessWidget {
   final VoidCallback onPlaySound;
   final VoidCallback onRoleplay;
   final VoidCallback? onRename;
+  final VoidCallback? onContinuePreview;
 
   const CharacterCard({
     super.key,
@@ -17,6 +19,7 @@ class CharacterCard extends StatelessWidget {
     required this.onPlaySound,
     required this.onRoleplay,
     this.onRename,
+    this.onContinuePreview,
   });
 
   @override
@@ -25,14 +28,19 @@ class CharacterCard extends StatelessWidget {
         (character.isParentApproved
             ? CharacterStatus.approved
             : CharacterStatus.pending);
-    final isApproved = character.isParentApproved || status == CharacterStatus.approved;
+    final isApproved =
+        character.isParentApproved || status == CharacterStatus.approved;
+    final isPreview = status == CharacterStatus.preview;
 
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: CollectionStyles.characterCardDecoration(
-        isApproved: isApproved,
-        status: status,
-      ),
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: isPreview ? onContinuePreview : null,
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: CollectionStyles.characterCardDecoration(
+          isApproved: isApproved,
+          status: status,
+        ),
       child: Row(
         children: [
           // Avatar 3D
@@ -83,7 +91,7 @@ class CharacterCard extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                    if (onRename != null)
+                    if (onRename != null && !isPreview)
                       GestureDetector(
                         onTap: onRename,
                         child: const Padding(
@@ -105,55 +113,62 @@ class CharacterCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
 
-                // Nút Đóng vai truyện
+                // Nút hành động: Đóng vai truyện (Approved) / Tiếp tục (Preview) / Trạng thái khác
                 Squishy3DButton(
                   height: 36,
                   depth: 2.5,
                   padding: const EdgeInsets.symmetric(horizontal: 10),
                   backgroundColor: isApproved
                       ? AppColors.primaryContainer
-                      : AppColors.surfaceContainerHigh,
+                      : (isPreview
+                            ? const Color(0xFF6366F1)
+                            : AppColors.surfaceContainerHigh),
                   bevelColor: isApproved
                       ? const Color(0xFFD97706)
-                      : AppColors.surfaceDim,
+                      : (isPreview
+                            ? const Color(0xFF4F46E5)
+                            : AppColors.surfaceDim),
                   onPressed: isApproved
                       ? onRoleplay
-                      : () {
-                          final String msg;
-                          switch (status) {
-                            case CharacterStatus.preview:
-                              msg = 'Đây là bản vẽ xem trước, hãy gửi Ba Mẹ duyệt nhé!';
-                              break;
-                            case CharacterStatus.pending:
-                              msg = 'Nhân vật đang chờ Ba Mẹ phê duyệt nhé bé!';
-                              break;
-                            case CharacterStatus.rejected:
-                              msg = 'Nhân vật chưa được phê duyệt, bé hãy thử vẽ lại nhé!';
-                              break;
-                            case CharacterStatus.hidden:
-                              msg = 'Nhân vật này đã bị ẩn.';
-                              break;
-                            case CharacterStatus.approved:
-                              msg = '';
-                              break;
-                          }
-                          if (msg.isNotEmpty) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(msg),
-                                behavior: SnackBarBehavior.floating,
-                                duration: const Duration(seconds: 2),
-                              ),
-                            );
-                          }
-                        },
+                      : (isPreview && onContinuePreview != null
+                            ? onContinuePreview!
+                            : () {
+                                final String msg;
+                                switch (status) {
+                                  case CharacterStatus.preview:
+                                    msg =
+                                        'Đây là bản xem trước, bé bấm Tiếp tục để gửi Ba Mẹ duyệt nhé!';
+                                    break;
+                                  case CharacterStatus.pending:
+                                    msg =
+                                        'Nhân vật đang chờ Ba Mẹ phê duyệt nhé bé!';
+                                    break;
+                                  case CharacterStatus.rejected:
+                                    msg =
+                                        'Nhân vật chưa được phê duyệt, bé hãy thử vẽ lại nhé!';
+                                    break;
+                                  case CharacterStatus.hidden:
+                                    msg = 'Nhân vật này đã bị ẩn.';
+                                    break;
+                                  case CharacterStatus.approved:
+                                    msg = '';
+                                    break;
+                                }
+                                if (msg.isNotEmpty) {
+                                  KidFriendlyAlert.showToast(
+                                    context,
+                                    message: msg,
+                                    duration: const Duration(seconds: 2),
+                                  );
+                                }
+                              }),
                   child: Center(
                     child: Text(
                       isApproved
                           ? 'Đóng vai truyện'
                           : _getActionButtonLabel(status),
                       style: AppTypography.labelSm(
-                        color: isApproved
+                        color: (isApproved || isPreview)
                             ? Colors.white
                             : AppColors.onSurfaceVariant,
                       ),
@@ -165,6 +180,7 @@ class CharacterCard extends StatelessWidget {
           ),
         ],
       ),
+    ),
     );
   }
 
@@ -232,7 +248,7 @@ class CharacterCard extends StatelessWidget {
       case CharacterStatus.approved:
         return 'Đóng vai truyện';
       case CharacterStatus.preview:
-        return 'Bản xem trước';
+        return 'Tiếp tục';
       case CharacterStatus.pending:
         return 'Chờ duyệt';
       case CharacterStatus.rejected:

@@ -132,12 +132,29 @@ class ChildQuizAnswerDetail {
       options: parsedOptions,
     );
   }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'storyQuizTemplateId': storyQuizTemplateId,
+      'selectedOptionIndex': selectedOptionIndex,
+      'correctOptionIndex': correctOptionIndex,
+      'isCorrect': isCorrect,
+      'quizScore': quizScore,
+      'responseTimeSeconds': responseTimeSeconds,
+      if (questionText != null) 'questionText': questionText,
+      if (questionAudioUrl != null) 'questionAudioUrl': questionAudioUrl,
+      if (questionPicUrl != null) 'questionPicUrl': questionPicUrl,
+      'options': options,
+    };
+  }
 }
 
 /// Quiz summary of one reading session (`ReadingLogQuizSummaryDto`).
 class ReadingLogQuizSummary {
   final String readingLogId;
   final String childProfileId;
+  final String? storyId;
+  final String? storyTitle;
   final int totalQuestions;
   final int totalAnswered;
   final int totalCorrectAnswers;
@@ -150,6 +167,8 @@ class ReadingLogQuizSummary {
   const ReadingLogQuizSummary({
     this.readingLogId = '',
     this.childProfileId = '',
+    this.storyId,
+    this.storyTitle,
     this.totalQuestions = 0,
     this.totalAnswered = 0,
     this.totalCorrectAnswers = 0,
@@ -171,6 +190,8 @@ class ReadingLogQuizSummary {
     return ReadingLogQuizSummary(
       readingLogId: (target['readingLogId'] ?? target['ReadingLogId'] ?? '').toString(),
       childProfileId: (target['childProfileId'] ?? target['ChildProfileId'] ?? '').toString(),
+      storyId: (target['storyId'] ?? target['storyTemplateId'])?.toString(),
+      storyTitle: target['storyTitle']?.toString(),
       totalQuestions: _asInt(target['totalQuestions'] ?? target['TotalQuestions']),
       totalAnswered: _asInt(target['totalAnswered'] ?? target['TotalAnswered']),
       totalCorrectAnswers: _asInt(target['totalCorrectAnswers'] ?? target['TotalCorrectAnswers']),
@@ -184,6 +205,43 @@ class ReadingLogQuizSummary {
               .map((e) => ChildQuizAnswerDetail.fromJson(Map<String, dynamic>.from(e)))
               .toList()
           : const [],
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'readingLogId': readingLogId,
+      'childProfileId': childProfileId,
+      if (storyId != null) 'storyId': storyId,
+      if (storyTitle != null) 'storyTitle': storyTitle,
+      'totalQuestions': totalQuestions,
+      'totalAnswered': totalAnswered,
+      'totalCorrectAnswers': totalCorrectAnswers,
+      'completionPercentage': completionPercentage,
+      'accuracyPercentage': accuracyPercentage,
+      'isQuizCompleted': isQuizCompleted,
+      'stars': stars,
+      'answers': answers.map((a) => a.toJson()).toList(),
+    };
+  }
+
+  ReadingLogQuizSummary copyWith({
+    String? storyId,
+    String? storyTitle,
+  }) {
+    return ReadingLogQuizSummary(
+      readingLogId: readingLogId,
+      childProfileId: childProfileId,
+      storyId: storyId ?? this.storyId,
+      storyTitle: storyTitle ?? this.storyTitle,
+      totalQuestions: totalQuestions,
+      totalAnswered: totalAnswered,
+      totalCorrectAnswers: totalCorrectAnswers,
+      completionPercentage: completionPercentage,
+      accuracyPercentage: accuracyPercentage,
+      isQuizCompleted: isQuizCompleted,
+      stars: stars,
+      answers: answers,
     );
   }
 }

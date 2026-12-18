@@ -21,7 +21,7 @@ class AppScreenBackground extends StatelessWidget {
   });
 
   static const String defaultAssetPath = 'assets/images/main_screen_bg.png';
-  static const String homeAssetPath = 'assets/images/bg_home.png';
+  static const String homeAssetPath = 'assets/images/main_screen_bg.png';
 
   @override
   Widget build(BuildContext context) {

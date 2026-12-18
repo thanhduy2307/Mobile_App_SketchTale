@@ -36,13 +36,21 @@ class CharTypeService {
         if (decoded is List) {
           final list = decoded
               .map((item) => CharType.fromJson(item as Map<String, dynamic>))
-              .where((c) => c.status == CommonStatus.active)
+              .where(
+                (c) =>
+                    c.status == CommonStatus.active &&
+                    !AiAllowedCharTypeDto.isBlockedTypeName(c.name),
+              )
               .toList();
           return list;
         } else if (decoded is Map<String, dynamic> && decoded['data'] is List) {
           final list = (decoded['data'] as List)
               .map((item) => CharType.fromJson(item as Map<String, dynamic>))
-              .where((c) => c.status == CommonStatus.active)
+              .where(
+                (c) =>
+                    c.status == CommonStatus.active &&
+                    !AiAllowedCharTypeDto.isBlockedTypeName(c.name),
+              )
               .toList();
           return list;
         }

@@ -19,12 +19,16 @@ class HomeScreen extends StatefulWidget {
   final AppState appState;
   final VoidCallback onOpenDrawing;
   final VoidCallback onOpenLibrary;
+  final VoidCallback? onOpenCollection;
+  final VoidCallback? onOpenProfileMenu;
 
   const HomeScreen({
     super.key,
     required this.appState,
     required this.onOpenDrawing,
     required this.onOpenLibrary,
+    this.onOpenCollection,
+    this.onOpenProfileMenu,
   });
 
   @override
@@ -61,9 +65,11 @@ class _HomeScreenState extends State<HomeScreen> {
         physics: const AlwaysScrollableScrollPhysics(
           parent: BouncingScrollPhysics(),
         ),
-        padding: EdgeInsets.symmetric(
-          horizontal: Responsive.horizontalPadding(context),
-          vertical: isTablet ? 16 : 12,
+        padding: EdgeInsets.fromLTRB(
+          Responsive.horizontalPadding(context),
+          isTablet ? 16 : 12,
+          Responsive.horizontalPadding(context),
+          isTablet ? 16 : 12,
         ),
         child: Center(
           child: ConstrainedBox(
@@ -72,19 +78,25 @@ class _HomeScreenState extends State<HomeScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 // 1. Loi chao cua be
-                HomeGreetingCard(state: state),
+                HomeGreetingCard(
+                  state: state,
+                  onAvatarTap: widget.onOpenProfileMenu,
+                  onTimeBadgeTap: widget.onOpenCollection,
+                ),
 
-                const SizedBox(height: 16),
+                SizedBox(height: isTablet ? 18 : 14),
 
                 // 2. Goi Y Truyen Hom Nay (Lay tu API /api/child-profiles/{id}/story-recommends)
                 HomeTodayStories(
                   story1: featured.story1,
                   story2: featured.story2,
+                  isStory1Completed: state.isStoryCompleted(featured.story1.id),
+                  isStory2Completed: state.isStoryCompleted(featured.story2.id),
                   onStorySelected: (story) => HomeController.openStory(context, state, story),
                   onOpenLibrary: widget.onOpenLibrary,
                 ),
 
-                const SizedBox(height: 20),
+                SizedBox(height: isTablet ? 22 : 16),
 
                 // 3. Khong Gian Sang Tao
                 HomeCreationGates(
@@ -93,7 +105,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   onOpenLibrary: widget.onOpenLibrary,
                 ),
 
-                const SizedBox(height: 20),
+                const SizedBox(height: 8),
               ],
             ),
           ),

@@ -131,8 +131,8 @@ class DrawingToolbar extends StatelessWidget {
               backgroundColor: AppColors.surfaceContainer,
               borderColor: AppColors.surfaceDim,
               icon: const Icon(
-                Icons.restart_alt_rounded,
-                size: 16,
+                Icons.delete_outline_rounded,
+                size: 17,
                 color: AppColors.error,
               ),
             ),

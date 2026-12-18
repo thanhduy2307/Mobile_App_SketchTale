@@ -275,12 +275,15 @@ class StoryAnimationClip {
             .toString()
             .trim()
             .toLowerCase();
-    if (parsedPoints.isNotEmpty) {
-      resolvedKind = 'path';
-    } else if (parsedKeyframes.isNotEmpty) {
-      resolvedKind = 'keyframes';
-    } else if (resolvedKind.isEmpty) {
-      resolvedKind = 'preset';
+    const validKinds = {'preset', 'keyframes', 'path'};
+    if (!validKinds.contains(resolvedKind)) {
+      if (parsedPoints.isNotEmpty) {
+        resolvedKind = 'path';
+      } else if (parsedKeyframes.isNotEmpty) {
+        resolvedKind = 'keyframes';
+      } else {
+        resolvedKind = 'preset';
+      }
     }
 
     final resolvedTargetId = (json['targetId'] ??
@@ -416,6 +419,24 @@ class StoryAnimationClip {
               );
             }
           }
+        }
+      }
+
+      // Đọc thêm imageObjects từ compositionJson (ảnh phụ có tọa độ x, y và có thể gắn animationClips)
+      final rawImageObjects = map['imageObjects'] ?? map['ImageObjects'];
+      if (rawImageObjects is List) {
+        for (final obj in rawImageObjects) {
+          if (obj is! Map) continue;
+          final oMap = Map<String, dynamic>.from(obj);
+          final objId = (oMap['id'] ?? oMap['Id'] ?? '').toString().trim().toLowerCase();
+          if (objId.isEmpty) continue;
+          final px = parseNum(oMap['x'] ?? oMap['posX']);
+          final py = parseNum(oMap['y'] ?? oMap['posY']);
+          slotMetaById[objId] = (
+            roleId: null,
+            posX: px,
+            posY: py,
+          );
         }
       }
 
@@ -650,10 +671,9 @@ class SlotRenderState {
     this.opacity = 1.0,
   });
 
-  /// Computes the exact pixel `Rect` inside `stageSize` by mapping Content Manager Web's
-  /// 16:9 stage coordinate system (`StoryPageRenderer.jsx`, where `.story-preview-stage` is 16:9
-  /// and `.story-preview-background-image` uses `object-fit: cover`) onto the full background
-  /// illustration rendered in Flutter (`BoxFit.fill`).
+  /// Computes the exact pixel `Rect` inside a 16:9 `stageSize` matching Content Manager Web
+  /// (`StoryPageRenderer.jsx`, where `.story-preview-stage` is 16:9, each slot has
+  /// `left: x%`, `top: y%`, `width: (24 * scale)%`, and `aspect-ratio: 1`).
   Rect computeStageRect(
     Size stageSize, {
     String anchor = 'center',
@@ -662,62 +682,37 @@ class SlotRenderState {
     double cmStageAspectRatio = 16.0 / 9.0,
   }) {
     final safeScale = math.max(0.1, scale);
-    final safeBgAspect = backgroundAspectRatio > 0.1 ? backgroundAspectRatio : 1.5;
-    final safeCmAspect = cmStageAspectRatio > 0.1 ? cmStageAspectRatio : (16.0 / 9.0);
+    final slotWidth = stageSize.width * (baseWidthPercent * safeScale / 100.0);
+    final slotHeight = slotWidth;
 
-    // 1. Kich thuoc slot tren san khau 16:9 cua Content Manager Web:
-    // Tren Web CM, slot co width = baseWidthPercent * scale (% chieu rong stage 16:9)
-    // va aspect-ratio: 1 (hinh vuong), nen chieu cao slot tinh theo % chieu cao stage 16:9 la:
-    // hCmPercent = wCmPercent * (W_cm / H_cm) = wCmPercent * cmStageAspectRatio.
-    final wCmPercent = baseWidthPercent * safeScale;
-    final hCmPercent = wCmPercent * safeCmAspect;
+    final anchorX = stageSize.width * (x / 100.0);
+    final anchorY = stageSize.height * (y / 100.0);
 
-    double leftCmPercent;
-    double topCmPercent;
+    double left;
+    double top;
     switch (anchor) {
       case 'top-left':
-        leftCmPercent = x;
-        topCmPercent = y;
+        left = anchorX;
+        top = anchorY;
         break;
       case 'top-right':
-        leftCmPercent = x - wCmPercent;
-        topCmPercent = y;
+        left = anchorX - slotWidth;
+        top = anchorY;
         break;
       case 'bottom-left':
-        leftCmPercent = x;
-        topCmPercent = y - hCmPercent;
+        left = anchorX;
+        top = anchorY - slotHeight;
         break;
       case 'bottom-right':
-        leftCmPercent = x - wCmPercent;
-        topCmPercent = y - hCmPercent;
+        left = anchorX - slotWidth;
+        top = anchorY - slotHeight;
         break;
       case 'center':
       default:
-        leftCmPercent = x - wCmPercent / 2.0;
-        topCmPercent = y - hCmPercent / 2.0;
+        left = anchorX - slotWidth / 2.0;
+        top = anchorY - slotHeight / 2.0;
         break;
     }
-    final bottomCmPercent = topCmPercent + hCmPercent;
-
-    // 2. Anh xa tu khung 16:9 (object-fit: cover) cua Web CM sang toa do 0..100% tren toan bo buc tranh goc:
-    // Khi anh nen (ti le safeBgAspect, vi du 3:2 = 1.5) hien thi cover trong khung 16:9 (1.7778),
-    // chieu rong anh khop 100% khung 16:9 (rX = 1.0), con chieu cao anh bi cat deu o mep tren/duoi
-    // theo ti so rY = safeBgAspect / safeCmAspect.
-    final double rX = safeBgAspect > safeCmAspect ? (safeCmAspect / safeBgAspect) : 1.0;
-    final double rY = safeBgAspect < safeCmAspect ? (safeBgAspect / safeCmAspect) : 1.0;
-
-    final uLeftPercent = 50.0 + (leftCmPercent - 50.0) * rX;
-    final uWidthPercent = wCmPercent * rX;
-    final vBottomPercent = 50.0 + (bottomCmPercent - 50.0) * rY;
-
-    // 3. Quy doi sang pixel tren StoryCanvasView (giu nhan vat ti le 1:1 khong bi keo gian,
-    // dong thoi neo chan nhan vat vBottomPercent dung vao mat dat/buc dung tren tranh nen).
-    final slotWidth = stageSize.width * (uWidthPercent / 100.0);
-    final slotHeight = slotWidth;
-
-    final left = (uLeftPercent / 100.0) * stageSize.width;
-    final bottom = (vBottomPercent / 100.0) * stageSize.height;
-    final top = bottom - slotHeight;
 
     return Rect.fromLTWH(left, top, slotWidth, slotHeight);
   }
@@ -728,6 +723,8 @@ class StoryStageSlotItem {
   final CharacterSlotTemplate slot;
   final SlotRenderState renderState;
   final String imageUrl;
+  final String? cmReferenceImageUrl;
+  final bool isKidCharacter;
   final String? fallbackAssetPath;
   final String displayName;
   final String speechPhrase;
@@ -737,6 +734,8 @@ class StoryStageSlotItem {
     required this.slot,
     required this.renderState,
     required this.imageUrl,
+    this.cmReferenceImageUrl,
+    this.isKidCharacter = false,
     this.fallbackAssetPath,
     required this.displayName,
     required this.speechPhrase,
@@ -1024,12 +1023,11 @@ class StoryAnimationEngine {
       if (local < 0) continue;
 
       if (clip.kind == 'keyframes') {
-        final clampedLocal = local.clamp(0.0, duration);
-        x = interpolateKeyframes(clip.keyframes, 'x', clampedLocal, x);
-        y = interpolateKeyframes(clip.keyframes, 'y', clampedLocal, y);
-        scale = interpolateKeyframes(clip.keyframes, 'scale', clampedLocal, scale);
-        rotation = interpolateKeyframes(clip.keyframes, 'rotation', clampedLocal, rotation);
-        opacity = interpolateKeyframes(clip.keyframes, 'opacity', clampedLocal, opacity);
+        x = interpolateKeyframes(clip.keyframes, 'x', local, x);
+        y = interpolateKeyframes(clip.keyframes, 'y', local, y);
+        scale = interpolateKeyframes(clip.keyframes, 'scale', local, scale);
+        rotation = interpolateKeyframes(clip.keyframes, 'rotation', local, rotation);
+        opacity = interpolateKeyframes(clip.keyframes, 'opacity', local, opacity);
         continue;
       }
 
@@ -1055,8 +1053,12 @@ class StoryAnimationEngine {
       final progress = ease(rawProgress, clip.easing);
       final amount = progress.clamp(0.0, 1.0);
       final distance = clip.distance != 0 ? clip.distance : 12.0;
+      final presetName = clip.preset?.trim().toLowerCase() ?? '';
+      // Khớp 100% với FE/src/features/content/utils/storyAnimation.js (đủ 20 preset của CM)
+      final wave = amount == 1.0 ? 0.0 : math.sin(amount * math.pi * 2.0);
+      final arch = amount == 1.0 ? 0.0 : math.sin(amount * math.pi);
 
-      switch (clip.preset) {
+      switch (presetName) {
         case 'appear':
           opacity = amount;
           scale *= 0.88 + amount * 0.12;
@@ -1065,25 +1067,71 @@ class StoryAnimationEngine {
           x = (x + amount * distance).clamp(0.0, 100.0);
           break;
         case 'jump':
-          if (local < duration) {
-            y -= math.sin(amount * math.pi) * distance;
-          }
+          y -= arch * distance;
           break;
         case 'spin':
-          if (local < duration) {
-            rotation += amount * 360.0;
-          }
+          rotation += amount * 360.0;
           break;
         case 'walk':
-          if (local < duration) {
-            y -= (math.sin(amount * math.pi * 5.0)).abs() * 4.5;
-          }
+          y -= amount == 1.0
+              ? 0.0
+              : (math.sin(amount * math.pi * 4.0)).abs() * 2.0;
+          break;
+        case 'fade-in':
+          opacity = amount;
+          break;
+        case 'fade-out':
+          opacity = 1.0 - amount;
+          break;
+        case 'slide-left':
+          x = (x - amount * distance).clamp(0.0, 100.0);
+          break;
+        case 'slide-up':
+          y = (y - amount * distance).clamp(0.0, 100.0);
+          break;
+        case 'slide-down':
+          y = (y + amount * distance).clamp(0.0, 100.0);
+          break;
+        case 'zoom-in':
+          scale *= 1.0 + amount * 0.3;
+          break;
+        case 'zoom-out':
+          scale *= 1.0 - amount * 0.3;
+          break;
+        case 'pulse':
+          scale *= 1.0 + arch * 0.2;
+          break;
+        case 'shake':
+          x += amount == 1.0
+              ? 0.0
+              : math.sin(amount * math.pi * 8.0) *
+                  (1.0 - amount) *
+                  distance /
+                  4.0;
+          break;
+        case 'wobble':
+          rotation += wave * 15.0;
+          break;
+        case 'float':
+          y -= arch * distance / 3.0;
+          break;
+        case 'bounce':
+          y -= amount == 1.0
+              ? 0.0
+              : (math.sin(amount * math.pi * 3.0)).abs() *
+                  (1.0 - amount) *
+                  distance;
           break;
         case 'nod':
-          if (local < duration) {
-            rotation += math.sin(amount * math.pi) * 14.0;
-            y += math.sin(amount * math.pi) * 2.5;
-          }
+          rotation += amount == 1.0
+              ? 0.0
+              : (1.0 - math.cos(amount * math.pi * 4.0)) * 6.0;
+          break;
+        case 'spin-reverse':
+          rotation -= amount * 360.0;
+          break;
+        case 'sway':
+          x += wave * distance / 3.0;
           break;
       }
     }

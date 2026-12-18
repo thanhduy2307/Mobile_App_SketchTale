@@ -8,18 +8,26 @@ class QuizCorrectDialog extends StatefulWidget {
   final QuizQuestion quiz;
   final String celebrationMessage;
   final String? starsText;
+  final int totalQuestions;
+  final int correctCount;
+  final int starsCount;
   final bool isLastQuestion;
   final VoidCallback onNext;
   final VoidCallback? onReplayStory;
+  final VoidCallback? onReplayQuiz;
 
   const QuizCorrectDialog({
     super.key,
     required this.quiz,
     required this.celebrationMessage,
     this.starsText,
+    this.totalQuestions = 1,
+    this.correctCount = 1,
+    this.starsCount = 3,
     required this.isLastQuestion,
     required this.onNext,
     this.onReplayStory,
+    this.onReplayQuiz,
   });
 
   static Future<void> show(
@@ -27,9 +35,13 @@ class QuizCorrectDialog extends StatefulWidget {
     required QuizQuestion quiz,
     required String celebrationMessage,
     String? starsText,
+    int totalQuestions = 1,
+    int correctCount = 1,
+    int starsCount = 3,
     required bool isLastQuestion,
     required VoidCallback onNext,
     VoidCallback? onReplayStory,
+    VoidCallback? onReplayQuiz,
   }) {
     return showDialog(
       context: context,
@@ -38,6 +50,9 @@ class QuizCorrectDialog extends StatefulWidget {
         quiz: quiz,
         celebrationMessage: celebrationMessage,
         starsText: starsText,
+        totalQuestions: totalQuestions,
+        correctCount: correctCount,
+        starsCount: starsCount,
         isLastQuestion: isLastQuestion,
         onNext: () {
           Navigator.of(ctx).pop();
@@ -47,6 +62,12 @@ class QuizCorrectDialog extends StatefulWidget {
             ? () {
                 Navigator.of(ctx).pop();
                 onReplayStory();
+              }
+            : null,
+        onReplayQuiz: onReplayQuiz != null
+            ? () {
+                Navigator.of(ctx).pop();
+                onReplayQuiz();
               }
             : null,
       ),
@@ -146,6 +167,24 @@ class _QuizCorrectDialogState extends State<QuizCorrectDialog>
 
             const SizedBox(height: 16),
 
+            // Hàng sao vinh danh
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: List.generate(3, (i) {
+                final filled = i < widget.starsCount;
+                return Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: Icon(
+                    Icons.star_rounded,
+                    size: 38,
+                    color: filled ? const Color(0xFFF59E0B) : const Color(0xFFE2E8F0),
+                  ),
+                );
+              }),
+            ),
+
+            const SizedBox(height: 10),
+
             // Tiêu đề
             const Row(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -154,7 +193,7 @@ class _QuizCorrectDialogState extends State<QuizCorrectDialog>
                 SizedBox(width: 6),
                 Flexible(
                   child: Text(
-                    'Bé Đã Về Đích Xuất Sắc!',
+                    'Bé Đã Hoàn Thành Bài Quiz!',
                     style: TextStyle(
                       fontSize: 20,
                       fontWeight: FontWeight.w900,
@@ -168,27 +207,79 @@ class _QuizCorrectDialogState extends State<QuizCorrectDialog>
 
             const SizedBox(height: 8),
 
+            // Huy hiệu số câu đúng
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+              decoration: BoxDecoration(
+                color: const Color(0xFFDCFCE7),
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: const Color(0xFF86EFAC)),
+              ),
+              child: Text(
+                'Bé trả lời đúng: ${widget.correctCount} / ${widget.totalQuestions} câu',
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF15803D),
+                ),
+              ),
+            ),
+
+            const SizedBox(height: 8),
+
             // Lời chúc mừng
             Text(
               widget.celebrationMessage.isNotEmpty
                   ? widget.celebrationMessage
-                  : 'Bé thật thông minh khi đã trả lời đúng tất cả câu đố!',
+                  : 'Bé thật thông minh và chăm chỉ!',
               textAlign: TextAlign.center,
               style: const TextStyle(
-                fontSize: 14,
+                fontSize: 13,
                 fontWeight: FontWeight.w600,
                 height: 1.45,
                 color: AppColors.onSurfaceVariant,
               ),
             ),
 
-            const SizedBox(height: 22),
+            const SizedBox(height: 20),
 
-            // Nút bấm: "ĐỌC TRUYỆN KHÁC" (khi là câu cuối) hoặc "CÂU TIẾP THEO"
+            // Nút 1: LÀM LẠI BÀI QUIZ (nếu có callback onReplayQuiz)
+            if (widget.onReplayQuiz != null) ...[
+              Squishy3DButton(
+                onPressed: widget.onReplayQuiz!,
+                height: 50,
+                depth: 4.0,
+                backgroundColor: const Color(0xFF0284C7),
+                bevelColor: const Color(0xFF0369A1),
+                child: const Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      Icons.replay_rounded,
+                      color: Colors.white,
+                      size: 22,
+                    ),
+                    SizedBox(width: 8),
+                    Text(
+                      'LÀM LẠI BÀI QUIZ',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 0.3,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
+
+            // Nút 2: "ĐỌC TRUYỆN KHÁC" (khi là câu cuối) hoặc "CÂU TIẾP THEO"
             Squishy3DButton(
               onPressed: widget.onNext,
-              height: 54,
-              depth: 4.5,
+              height: 50,
+              depth: 4.0,
               backgroundColor: const Color(0xFFF59E0B),
               bevelColor: const Color(0xFFD97706),
               child: Row(
@@ -206,7 +297,7 @@ class _QuizCorrectDialogState extends State<QuizCorrectDialog>
                     widget.isLastQuestion ? 'ĐỌC TRUYỆN KHÁC' : 'CÂU TIẾP THEO',
                     style: const TextStyle(
                       color: Colors.white,
-                      fontSize: 16,
+                      fontSize: 15,
                       fontWeight: FontWeight.w900,
                       letterSpacing: 0.3,
                     ),

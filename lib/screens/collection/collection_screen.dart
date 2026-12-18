@@ -15,6 +15,7 @@ import 'components/collection_achievements_view.dart';
 import 'components/collection_hero_header.dart';
 import 'components/collection_segment_bar.dart';
 import 'components/completed_story_card.dart';
+import 'dialogs/completed_story_quiz_preview_sheet.dart';
 import 'dialogs/select_story_for_roleplay_sheet.dart';
 
 export 'collection_controller.dart';
@@ -280,91 +281,21 @@ class _CollectionScreenState extends State<CollectionScreen> {
   }
 
   Widget _buildCharactersTab(AppState state, bool isTablet) {
+    final visibleCharacters = state.visibleCharacters;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Quick Action: Vẽ thêm bạn 3D
-        GestureDetector(
-          onTap: widget.onOpenDrawing,
-          child: Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: AppColors.surfaceContainerLowest,
-              borderRadius: BorderRadius.circular(22),
-              border: Border.all(
-                color: AppColors.outlineVariant.withValues(alpha: 0.3),
-              ),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0xFFE4E2DD),
-                  offset: Offset(0, 3),
-                  blurRadius: 4,
-                ),
-              ],
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: 50,
-                  height: 50,
-                  decoration: const BoxDecoration(
-                    color: AppColors.primaryContainer,
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color: Color(0xFFD99800),
-                        offset: Offset(0, 2),
-                      ),
-                    ],
-                  ),
-                  child: const Icon(
-                    Icons.add_rounded,
-                    color: Colors.white,
-                    size: 28,
-                  ),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Vẽ thêm bạn 3D mới ngay',
-                        style: AppTypography.headlineSm(
-                          color: AppColors.primary,
-                        ),
-                      ),
-                      Text(
-                        'Biến nét vẽ của bé thành nhân vật sống động',
-                        style: AppTypography.bodySm(
-                          color: AppColors.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const Icon(
-                  Icons.arrow_forward_ios_rounded,
-                  color: AppColors.primary,
-                  size: 16,
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 16),
-
         // Danh sách nhân vật
-        if (state.characters.isEmpty)
+        if (visibleCharacters.isEmpty)
           AppEmptyState(
             icon: Icons.palette_outlined,
             title: 'Chưa có nhân vật nào!',
-            message: 'Bé hãy vào mục Bé Vẽ Tranh để tạo nhân vật đầu tiên nhé!',
             actionLabel: 'Vẽ Bạn Mới Ngay',
             onAction: widget.onOpenDrawing,
           )
         else if (isTablet)
           GridView.builder(
+            padding: EdgeInsets.zero,
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
@@ -378,17 +309,17 @@ class _CollectionScreenState extends State<CollectionScreen> {
               mainAxisSpacing: 14,
               mainAxisExtent: 155,
             ),
-            itemCount: state.characters.length,
+            itemCount: visibleCharacters.length,
             itemBuilder: (_, idx) => CharacterCard(
-              character: state.characters[idx],
-              onPlaySound: () => _playSound(state.characters[idx]),
-              onRoleplay: () => _onRoleplay(state.characters[idx]),
-              onRename: () => _onRenameCharacter(state.characters[idx]),
+              character: visibleCharacters[idx],
+              onPlaySound: () => _playSound(visibleCharacters[idx]),
+              onRoleplay: () => _onRoleplay(visibleCharacters[idx]),
+              onRename: () => _onRenameCharacter(visibleCharacters[idx]),
             ),
           )
         else
           Column(
-            children: state.characters.map((char) {
+            children: visibleCharacters.map((char) {
               return Padding(
                 padding: const EdgeInsets.only(bottom: 12),
                 child: CharacterCard(
@@ -443,7 +374,12 @@ class _CollectionScreenState extends State<CollectionScreen> {
               title: s.title,
               artist: s.characterName.isNotEmpty ? s.characterName : widget.appState.kidName,
               imageUrl: s.coverUrl,
-              onReplay: () => _openStory(s),
+              onReplay: () => CompletedStoryQuizPreviewSheet.show(
+                context,
+                story: s,
+                appState: widget.appState,
+                onEnterStory: () => _openStory(s),
+              ),
             ),
           ),
         ],
@@ -466,7 +402,7 @@ class _CollectionScreenState extends State<CollectionScreen> {
         );
 
     return ListenableBuilder(
-      listenable: _controller,
+      listenable: Listenable.merge([_controller, widget.appState]),
       builder: (context, _) {
         return RefreshIndicator(
           onRefresh: () => _controller.refreshProfile(
@@ -502,7 +438,7 @@ class _CollectionScreenState extends State<CollectionScreen> {
                   // 2. Segment Switcher (Nhân vật | Truyện đã đọc | Thành tích)
                   CollectionSegmentBar(
                     activeSegment: _controller.activeSegment,
-                    characterCount: state.characters.length,
+                    characterCount: state.visibleCharacters.length,
                     onSegmentChanged: (idx) =>
                         _controller.setSegment(idx, state),
                   ),

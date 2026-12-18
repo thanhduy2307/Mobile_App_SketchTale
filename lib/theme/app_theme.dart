@@ -14,7 +14,7 @@ class AppColors {
   static const Color primaryFixed = Color(0xFFFFF1C3);
   static const Color primaryFixedDim = Color(0xFFFFE082);
   static const Color onPrimaryFixed = Color(0xFF001050);
-  static const Color onPrimaryFixedVariant = Color(0xFF6B7280);
+  static const Color onPrimaryFixedVariant = Color(0xFF334155);
   static const Color inversePrimary = Color(0xFFF7BD35);
 
   // Web Secondary Palette - Cyan & Navy Blue (--color-blue: #46dcf7, --color-blue-dark: #48bcfc)
@@ -61,7 +61,7 @@ class AppColors {
 
   // Web Inks & Neutrals (--color-text-primary: #001050, --color-text-secondary: #6b7280)
   static const Color onSurface = Color(0xFF001050); // Web Midnight Navy Ink
-  static const Color onSurfaceVariant = Color(0xFF6B7280); // Web Slate Secondary
+  static const Color onSurfaceVariant = Color(0xFF334155); // High-contrast Deep Slate
   static const Color inverseSurface = Color(0xFF001050);
   static const Color inverseOnSurface = Color(0xFFFFFFFF);
   static const Color outline = Color(0xFFE9E9EF); // Web Border

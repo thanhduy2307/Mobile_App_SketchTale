@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../theme/app_theme.dart';
+import '../../../widgets/kid_friendly_alert.dart';
 
 /// Hộp thoại thân thiện thông báo khi đăng nhập chưa thành công
 class LoginErrorDialog extends StatefulWidget {
@@ -147,7 +148,7 @@ class _LoginErrorDialogState extends State<LoginErrorDialog>
                 border: Border.all(color: const Color(0xFFFDE68A)),
               ),
               child: Text(
-                widget.errorMessage,
+                KidFriendlyAlert.sanitizeMessage(widget.errorMessage),
                 style: const TextStyle(
                   fontSize: 13.5,
                   height: 1.5,

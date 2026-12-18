@@ -53,6 +53,9 @@ class StoryPlayerController extends ChangeNotifier {
   AnimationController? _playheadController;
   double animationDurationMs = 4200.0;
   String? _animatedOnceForPageKey;
+  String? _backgroundReadyPageKey;
+  String? _backgroundReadyImageUrl;
+  bool _hasAudioPositionForCurrentPage = false;
   final List<FireflyParticle> particles = [];
   double screenShakeOffset = 0.0;
 
@@ -118,14 +121,16 @@ class StoryPlayerController extends ChangeNotifier {
       _playheadController ??= AnimationController(
         vsync: vsync,
         duration: Duration(
-          milliseconds: animationDurationMs.round().clamp(600, 30000),
+          milliseconds: animationDurationMs.round().clamp(600, 60000),
         ),
       )..addListener(() {
           notifyListeners();
         });
 
   double get playheadMs {
-    if (isPlayingAudio && audioPosition > Duration.zero) {
+    if (isPlayingAudio &&
+        _hasAudioPositionForCurrentPage &&
+        audioPosition > Duration.zero) {
       return audioPosition.inMilliseconds.toDouble();
     }
     return playhead.value * animationDurationMs;
@@ -155,6 +160,9 @@ class StoryPlayerController extends ChangeNotifier {
     audioService.initialize();
     _audioPosSub = audioService.onPositionChanged.listen((pos) {
       audioPosition = pos;
+      if (isPlayingAudio && pos > Duration.zero) {
+        _hasAudioPositionForCurrentPage = true;
+      }
       notifyListeners();
     });
     _audioDurSub = audioService.onDurationChanged.listen((dur) {
@@ -287,6 +295,8 @@ class StoryPlayerController extends ChangeNotifier {
     } else {
       // Nguoi dung bat dau nghe ke truyen
       isNarrationActive = true;
+      audioPosition = Duration.zero;
+      _hasAudioPositionForCurrentPage = false;
       audioService.toggleAudio(
         audioUrl,
         pageNumber: currentPageIndex + 1,
@@ -307,6 +317,10 @@ class StoryPlayerController extends ChangeNotifier {
     final shouldPlay = autoPlayAudio ?? (isNarrationActive || isPlayingAudio || audioService.isPlaying);
 
     final prevSlots = List<CharacterSlotTemplate>.from(activePageSlots);
+    // Reset vị trí audio cũ ngay khi lật trang để tránh playheadMs của trang mới bị nhảy sang vị trí của trang trước
+    audioPosition = Duration.zero;
+    audioDuration = Duration.zero;
+    _hasAudioPositionForCurrentPage = false;
     currentPageIndex = newIndex;
     syncActionForCurrentPage(
       allPages[newIndex],
@@ -357,6 +371,10 @@ class StoryPlayerController extends ChangeNotifier {
       final nextSlots = slotsCacheByPage[key] ?? next.slots;
       for (var i = 0; i < nextSlots.length; i++) {
         final slot = nextSlots[i];
+        if (slot.isImageObject) {
+          _precacheUrl(slot.fullAssetUrl);
+          continue;
+        }
         StoryRoleTemplate? matchedRole;
         if (slot.storyRoleTemplateId != null && slot.storyRoleTemplateId!.isNotEmpty) {
           for (final r in storyRoles) {
@@ -512,9 +530,21 @@ class StoryPlayerController extends ChangeNotifier {
     }
   }
 
+  Future<void> stopAudio() async {
+    _autoAdvanceTimer?.cancel();
+    _lastPageAudioTimer?.cancel();
+    isNarrationActive = false;
+    isPlayingAudio = false;
+    audioPosition = Duration.zero;
+    _hasAudioPositionForCurrentPage = false;
+    await audioService.stop();
+    notifyListeners();
+  }
+
   /// Danh dau hoan thanh phien doc tren Backend API (PUT /api/reading-logs/{id}/complete)
   /// va dong bo danh sach truyen da doc xong (GET /api/reading-logs/child-profiles/{childProfileId}/completed)
   Future<void> completeReadingSession() async {
+    await stopAudio();
     if (isReadingSessionCompleted) return;
     isReadingSessionCompleted = true;
 
@@ -546,8 +576,10 @@ class StoryPlayerController extends ChangeNotifier {
     // 3. Danh dau hoan thanh cuc bo ngay lap tuc de UI duoc cap nhat tuc thi
     appState.markStoryCompleted(story.id);
 
-    // 4. Dong bo danh sach completed tu backend (GET /api/reading-logs/child-profiles/{childProfileId}/completed)
+    // 4. Dong bo danh sach completed va nhat ky su dung tu backend
     await appState.syncCompletedStoriesFromBackend();
+    await appState.syncTodayDailyUsageFromBackend();
+    appState.syncDailyUsageSummaryFromBackend();
   }
 
   void replayPageMotion() {
@@ -631,21 +663,26 @@ class StoryPlayerController extends ChangeNotifier {
         );
         if (backendPages.isNotEmpty) {
           final mappedPages = backendPages.map((dto) {
-            final pageImg = (dto.imageUrl.isNotEmpty &&
-                    !dto.imageUrl.endsWith('/string') &&
-                    dto.imageUrl.toLowerCase() != 'string' &&
-                    dto.fullImageUrl.isNotEmpty)
-                ? dto.fullImageUrl
-                : (story.coverUrl.isNotEmpty && story.coverUrl.toLowerCase() != 'string'
-                    ? story.coverUrl
-                    : 'assets/images/Br.png');
-            final pageText = (dto.rawText.isNotEmpty &&
-                    dto.rawText.toLowerCase() != 'string')
-                ? dto.rawText
-                : (story.subtitle.isNotEmpty &&
-                        story.subtitle.toLowerCase() != 'string'
-                    ? story.subtitle
-                    : 'Trang ${dto.pageNumber}: Bé hãy cùng khám phá câu chuyện "${story.title}" thật kỳ diệu nhé!');
+            final bgMode = (dto.composition?.backgroundMode.isNotEmpty ?? false)
+                ? dto.composition!.backgroundMode
+                : 'native';
+            final pageImg = bgMode == 'none'
+                ? ''
+                : ((dto.imageUrl.isNotEmpty &&
+                        !dto.imageUrl.endsWith('/string') &&
+                        dto.imageUrl.toLowerCase() != 'string' &&
+                        dto.fullImageUrl.isNotEmpty)
+                    ? dto.fullImageUrl
+                    : (story.coverUrl.isNotEmpty &&
+                            story.coverUrl.toLowerCase() != 'string'
+                        ? story.coverUrl
+                        : 'assets/images/Br.png'));
+            final rawPageText = dto.rawText.trim();
+            final pageText = (rawPageText.isNotEmpty &&
+                    rawPageText.toLowerCase() != 'string' &&
+                    rawPageText.toLowerCase() != 'null')
+                ? rawPageText
+                : '';
             final audioUrl = (dto.audioNarrationUrl != null &&
                     !dto.audioNarrationUrl!.endsWith('/string') &&
                     dto.audioNarrationUrl!.toLowerCase() != 'string')
@@ -662,9 +699,14 @@ class StoryPlayerController extends ChangeNotifier {
               narratorName: 'Chú Gấu Pô',
               audioNarrationUrl: audioUrl,
               slots: dto.slots,
+              imageObjects: dto.composition?.imageObjects ?? const [],
               animationClips: dto.animationClips,
               subtitles: dto.composition?.subtitles ?? const [],
               slotExtensions: dto.composition?.slotExtensions ?? const {},
+              backgroundMode: bgMode,
+              backgroundScale: dto.composition?.backgroundScale ?? 1.0,
+              backgroundOffsetX: dto.composition?.backgroundOffsetX ?? 0.0,
+              backgroundOffsetY: dto.composition?.backgroundOffsetY ?? 0.0,
             );
           }).toList();
 
@@ -679,13 +721,15 @@ class StoryPlayerController extends ChangeNotifier {
       // Đảm bảo không còn trang nào mang ảnh/text là dummy "string"
       for (var i = 0; i < pages.length; i++) {
         final p = pages[i];
-        final badImg = p.imageUrl.isEmpty ||
-            p.imageUrl.toLowerCase() == 'string' ||
-            p.imageUrl.endsWith('/string') ||
-            p.imageUrl.toLowerCase() == 'null';
-        final badText = p.textContent.isEmpty ||
-            p.textContent.toLowerCase() == 'string' ||
-            p.textContent.toLowerCase() == 'null';
+        final badImg = p.backgroundMode != 'none' &&
+            (p.imageUrl.isEmpty ||
+                p.imageUrl.toLowerCase() == 'string' ||
+                p.imageUrl.endsWith('/string') ||
+                p.imageUrl.toLowerCase().contains('story-page-default-background') ||
+                p.imageUrl.toLowerCase() == 'null');
+        final trimmedText = p.textContent.trim();
+        final badText = trimmedText.toLowerCase() == 'string' ||
+            trimmedText.toLowerCase() == 'null';
         if (badImg || badText) {
           final fallbackImg = (story.coverUrl.isNotEmpty &&
                   story.coverUrl.toLowerCase() != 'string' &&
@@ -696,20 +740,20 @@ class StoryPlayerController extends ChangeNotifier {
             id: p.id,
             pageNumber: p.pageNumber,
             imageUrl: badImg ? fallbackImg : p.imageUrl,
-            textContent: badText
-                ? (story.subtitle.isNotEmpty &&
-                        story.subtitle.toLowerCase() != 'string'
-                    ? story.subtitle
-                    : 'Trang ${p.pageNumber}: Bé hãy cùng khám phá câu chuyện "${story.title}" thật kỳ diệu nhé!')
-                : p.textContent,
+            textContent: badText ? '' : p.textContent,
             englishSubtitle: p.englishSubtitle,
             chapterTitle: p.chapterTitle,
             narratorName: p.narratorName,
             audioNarrationUrl: p.audioNarrationUrl ?? AppConfig.fallbackAudioUrlForPage(p.pageNumber),
             slots: p.slots,
+            imageObjects: p.imageObjects,
             animationClips: p.animationClips,
             subtitles: p.subtitles,
             slotExtensions: p.slotExtensions,
+            backgroundMode: p.backgroundMode,
+            backgroundScale: p.backgroundScale,
+            backgroundOffsetX: p.backgroundOffsetX,
+            backgroundOffsetY: p.backgroundOffsetY,
           );
         }
       }
@@ -799,7 +843,8 @@ class StoryPlayerController extends ChangeNotifier {
       final current = pages[currentPageIndex];
       final currentKey = _pageSlotKey(current);
       final loadedSlots = slotsCacheByPage[currentKey];
-      if (loadedSlots != null && loadedSlots.isNotEmpty) {
+      if (loadedSlots != null &&
+          (loadedSlots.isNotEmpty || current.imageObjects.isNotEmpty)) {
         _applyPageSlots(current, loadedSlots, restartTimeline: false);
       }
       notifyListeners();
@@ -966,72 +1011,31 @@ class StoryPlayerController extends ChangeNotifier {
   }
 
   /// Giải quyết danh sách Slot hiệu lực cho một trang truyện:
-  /// - Giữ nguyên 100% Slot gốc nếu trang đó đã được Content Manager thiết lập trên Backend (không tự ý chèn thêm slot thừa làm lệch vị trí hoặc thứ tự nhân vật).
-  /// - Nếu trang đó trên Backend chưa có Slot (slots rỗng), tự động kế thừa Slot từ trang trước/Trang 1.
-  /// - Nếu toàn bộ cuốn truyện chưa có bất kỳ Slot nào từ Backend, tự động tạo Slot cho các nhân vật bé đã gán.
+  /// - Giữ nguyên 100% Slot gốc mà Content Manager thiết lập cho đúng trang đó trên Backend.
+  /// - Gộp thêm `page.imageObjects` (ảnh phụ đặt trong compositionJson) để hiển thị và chạy chuyển động khớp CM Web.
+  /// - Nếu trang đó không có Slot nhân vật nào từ CM, không tự sinh nhân vật fallback.
   List<CharacterSlotTemplate> _resolveEffectiveSlotsForPage(
     StoryPage page,
     List<CharacterSlotTemplate> rawSlots,
   ) {
-    final pageId = page.id ?? 'page-${page.pageNumber}';
-    final result = <CharacterSlotTemplate>[
-      for (final s in rawSlots)
-        if (!s.id.startsWith('auto-') && !s.id.startsWith('inherit-')) s,
-    ];
-
-    // Bước 1: Nếu trang này đã có Slot gốc từ Content Manager trên Backend, giữ nguyên 100% vị trí và danh sách Slot đó
-    if (result.isNotEmpty) {
-      return result;
-    }
-
-    // Bước 2: Nếu trang này không có Slot gốc từ Backend, kế thừa các Slot từ trang gần nhất có Slot
-    final refSlots = _findReferenceBackendSlots(page);
-    for (var i = 0; i < refSlots.length; i++) {
-      final ref = refSlots[i];
-      result.add(
-        ref.copyWith(
-          id: 'inherit-p${page.pageNumber}-${i + 1}-${ref.id}',
-          storyPageId: pageId,
-        ),
-      );
-    }
-
-    if (result.isNotEmpty) {
-      return result;
-    }
-
-    // Bước 3: Trường hợp toàn bộ cuốn truyện trên Backend chưa có bất kỳ Slot nào ở bất kỳ trang nào:
-    // Tự động tạo Slot sân khấu chuẩn cho các nhân vật bé đã gán
-    if (!isOriginalTemplate) {
-      final assignedEntries = _getActiveAssignedRoleCharacters();
-      for (var i = 0; i < assignedEntries.length; i++) {
-        final entry = assignedEntries[i];
-        final double defaultX = assignedEntries.length == 1
-            ? 48.0
-            : (34.0 + (i * 30.0)).clamp(20.0, 80.0);
-        result.add(
-          CharacterSlotTemplate(
-            id: 'auto-p${page.pageNumber}-role-${i + 1}',
-            storyPageId: pageId,
-            storyRoleTemplateId: entry.key == AppState.kGlobalStoryRoleKey
-                ? (storyRoles.isNotEmpty ? storyRoles.first.id : null)
-                : entry.key,
-            posX: defaultX,
-            posY: 70.0,
-            scale: 1.0,
-            layer: i + 1,
-            anchor: 'center',
-            assetUrl: entry.value.avatarAsset,
-          ),
-        );
+    final result = <CharacterSlotTemplate>[];
+    final seenIds = <String>{};
+    for (final s in rawSlots) {
+      if (s.id.startsWith('auto-') || s.id.startsWith('inherit-')) continue;
+      if (seenIds.add(s.id.trim().toLowerCase())) {
+        result.add(s);
       }
     }
-
+    for (final imgObj in page.imageObjects) {
+      if (seenIds.add(imgObj.id.trim().toLowerCase())) {
+        result.add(imgObj);
+      }
+    }
     return result;
   }
 
   List<CharacterSlotTemplate> _generateFallbackSlotsForPage(StoryPage page) {
-    return _resolveEffectiveSlotsForPage(page, const []);
+    return const [];
   }
 
   /// Làm mới đồng bộ Slot nhân vật trên toàn bộ các trang của truyện ngay khi bé thay đổi nhân vật
@@ -1082,7 +1086,13 @@ class StoryPlayerController extends ChangeNotifier {
     bool fromInitState = false,
   }) {
     if (page == null) return;
+    final nextPageKey = _pageSlotKey(page);
     _animatedOnceForPageKey = null;
+    if (_backgroundReadyPageKey != nextPageKey ||
+        _backgroundReadyImageUrl != page.imageUrl) {
+      _backgroundReadyPageKey = null;
+      _backgroundReadyImageUrl = null;
+    }
     previousPageSlots = previousSlots != null
         ? List<CharacterSlotTemplate>.from(previousSlots)
         : const [];
@@ -1239,13 +1249,25 @@ class StoryPlayerController extends ChangeNotifier {
 
     final pageKey = _pageSlotKey(page);
     if (slots.isNotEmpty && clips.isNotEmpty) {
-      if (_animatedOnceForPageKey != pageKey) {
-        _animatedOnceForPageKey = pageKey;
-        startTimelineLoop();
+      final isBgReadyForThisPage = _backgroundReadyPageKey == pageKey ||
+          page.backgroundMode == 'none';
+      if (isBgReadyForThisPage) {
+        if (_animatedOnceForPageKey != pageKey) {
+          _animatedOnceForPageKey = pageKey;
+          startTimelineLoop();
+        } else {
+          playhead.duration = Duration(
+            milliseconds: effectiveDuration.round().clamp(600, 60000),
+          );
+        }
       } else {
-        playhead.duration = Duration(
-          milliseconds: effectiveDuration.round().clamp(600, 60000),
-        );
+        // Giữ playhead tại 0ms cho đến khi ảnh nền trang hiện ra xong để animation không chạy mất lúc đang ẩn
+        playhead
+          ..stop()
+          ..duration = Duration(
+            milliseconds: effectiveDuration.round().clamp(600, 60000),
+          )
+          ..value = 0.0;
       }
     } else {
       if (_playheadController != null) {
@@ -1253,6 +1275,29 @@ class StoryPlayerController extends ChangeNotifier {
       }
     }
     notifyListeners();
+  }
+
+  /// Được gọi từ StoryCanvasView ngay khi ảnh nền của trang hiện tại đã tải và hiển thị xong,
+  /// đảm bảo mọi hiệu ứng chuyển động (phóng to/nhỏ, hiện dần, di chuyển...) chạy trọn vẹn trước mắt bé.
+  void notifyPageBackgroundReady(StoryPage? page) {
+    if (page == null) return;
+    final currentPage = (pages.isNotEmpty && currentPageIndex < pages.length)
+        ? pages[currentPageIndex]
+        : null;
+    if (currentPage == null) return;
+
+    final pageKey = _pageSlotKey(page);
+    if (_pageSlotKey(currentPage) != pageKey) return;
+
+    _backgroundReadyPageKey = pageKey;
+    _backgroundReadyImageUrl = page.imageUrl;
+
+    if (activePageSlots.isNotEmpty &&
+        activeAnimationClips.isNotEmpty &&
+        _animatedOnceForPageKey != pageKey) {
+      _animatedOnceForPageKey = pageKey;
+      startTimelineLoop();
+    }
   }
 
   /// Với mỗi nhân vật của bé, xác định nhóm vai (baseRoleName) của mapping mới nhất trên server
@@ -1419,7 +1464,7 @@ class StoryPlayerController extends ChangeNotifier {
     for (var slotIndex = 0; slotIndex < activePageSlots.length; slotIndex++) {
       final rawSlot = activePageSlots[slotIndex];
       final effectiveSlot = rawSlot.copyWith(
-        scale: (rawSlot.scale * manualScaleMultiplier).clamp(0.25, 3.0),
+        scale: (rawSlot.scale * manualScaleMultiplier).clamp(0.1, 5.0),
         flipHorizontal: manualFlipOverride ?? rawSlot.flipHorizontal,
       );
 
@@ -1440,6 +1485,25 @@ class StoryPlayerController extends ChangeNotifier {
               totalSlots: activePageSlots.length,
               allPageSlots: activePageSlots,
             );
+
+      // Ảnh phụ (imageObjects) từ compositionJson: hiển thị nguyên bản ảnh CM và chạy đúng animation,
+      // không bao giờ gán đè bằng nhân vật của bé
+      if (rawSlot.isImageObject) {
+        items.add(
+          StoryStageSlotItem(
+            slot: effectiveSlot,
+            renderState: renderState,
+            imageUrl: effectiveSlot.fullAssetUrl,
+            cmReferenceImageUrl: effectiveSlot.fullAssetUrl,
+            isKidCharacter: false,
+            fallbackAssetPath: null,
+            displayName: rawSlot.displayLabel ?? 'Ảnh phụ',
+            speechPhrase: '',
+            flipHorizontal: effectiveSlot.flipHorizontal,
+          ),
+        );
+        continue;
+      }
 
       StoryRoleTemplate? matchedRole;
       final slotExt = currentPage?.slotExtensions[rawSlot.id.trim().toLowerCase()];
@@ -1491,15 +1555,24 @@ class StoryPlayerController extends ChangeNotifier {
         pageNum,
       );
 
+      String? cmReferenceUrl;
+      if (effectiveSlot.fullAssetUrl.isNotEmpty) {
+        cmReferenceUrl = effectiveSlot.fullAssetUrl;
+      } else if (matchedRole != null &&
+          matchedRole.fullDefaultAssetUrl.isNotEmpty) {
+        cmReferenceUrl = matchedRole.fullDefaultAssetUrl;
+      } else if (fallbackAsset != null && fallbackAsset.isNotEmpty) {
+        cmReferenceUrl = fallbackAsset;
+      }
+
+      final isKidCharacter =
+          activeKidChar != null && activeKidChar.avatarAsset.isNotEmpty;
+
       String primaryUrl = '';
-      if (activeKidChar != null && activeKidChar.avatarAsset.isNotEmpty) {
+      if (isKidCharacter) {
         primaryUrl = activeKidChar.avatarAsset;
-      } else if (effectiveSlot.fullAssetUrl.isNotEmpty) {
-        primaryUrl = effectiveSlot.fullAssetUrl;
-      } else if (matchedRole != null && matchedRole.fullDefaultAssetUrl.isNotEmpty) {
-        primaryUrl = matchedRole.fullDefaultAssetUrl;
-      } else if (fallbackAsset != null) {
-        primaryUrl = fallbackAsset;
+      } else if (cmReferenceUrl != null) {
+        primaryUrl = cmReferenceUrl;
       }
 
       final speech = currentPage?.characterSpeech ??
@@ -1511,6 +1584,8 @@ class StoryPlayerController extends ChangeNotifier {
           slot: effectiveSlot,
           renderState: renderState,
           imageUrl: primaryUrl,
+          cmReferenceImageUrl: cmReferenceUrl,
+          isKidCharacter: isKidCharacter,
           fallbackAssetPath: fallbackAsset,
           displayName: displayName,
           speechPhrase: speech,
@@ -1595,6 +1670,9 @@ class StoryPlayerController extends ChangeNotifier {
   }
 
   Future<void> preloadAllStoryVocabularies() async {
+    final syncFuture = appState.ensureLearnedVocabulariesSynced(
+      storyId: story.id,
+    );
     final targetPages = pages.isNotEmpty ? pages : story.pages;
     for (final page in targetPages) {
       final pageId = page.id ?? '';
@@ -1617,11 +1695,38 @@ class StoryPlayerController extends ChangeNotifier {
         }
       } catch (_) {}
     }
+
+    await syncFuture;
+
+    final storyCompleted =
+        story.isCompleted || appState.completedStoryIds.contains(story.id);
+    final hasAnyLearnedInStory = allStoryVocabularies.values.any(
+      (v) =>
+          appState.learnedVocabIds.contains(v.id) ||
+          appState.learnedVocabIds.contains(v.id.toLowerCase()),
+    );
+    if (storyCompleted &&
+        !appState.hasServerSyncedVocabularies &&
+        !hasAnyLearnedInStory &&
+        allStoryVocabularies.isNotEmpty) {
+      await appState.mergeRemoteLearnedVocabularies(
+        allStoryVocabularies.values.toList(),
+      );
+    }
+
+    for (final v in allStoryVocabularies.values) {
+      if (appState.learnedVocabIds.contains(v.id) ||
+          appState.learnedVocabIds.contains(v.id.toLowerCase())) {
+        learnedVocabIds.add(v.id);
+        learnedVocabIds.add(v.id.toLowerCase());
+      }
+    }
     notifyListeners();
   }
 
   void markVocabLearned(String vocabId) {
     learnedVocabIds.add(vocabId);
+    learnedVocabIds.add(vocabId.toLowerCase());
     spawnFireflies();
     notifyListeners();
   }
@@ -1806,6 +1911,23 @@ class StoryPlayerController extends ChangeNotifier {
               : 'Bé thử xem lại đáp án đúng màu xanh nhé!');
 
       // Đồng bộ ReadingLogQuizSummary từ GET /api/child-quiz-answers/reading-logs/{readingLogId}
+      await appState.recordQuizAnswerLocally(
+        readingLogId: (AppConfig.isValidUuid(logIdToSend) &&
+                logIdToSend != '00000000-0000-0000-0000-000000000000')
+            ? logIdToSend
+            : 'local-quiz-${story.id}',
+        story: story,
+        storyQuizTemplateId: quizIdToSend,
+        questionText: currentQuiz.questionText,
+        questionPicUrl: currentQuiz.visualClueUrl,
+        options: currentQuiz.options,
+        selectedOptionIndex: selectedTabQuizOption,
+        correctOptionIndex: serverResult.correctOptionIndex,
+        isCorrect: serverResult.isCorrect,
+        responseTimeSeconds: elapsedSeconds,
+        totalQuestions: storyQuizzes.length,
+      );
+
       if (AppConfig.isValidUuid(logIdToSend) &&
           logIdToSend != '00000000-0000-0000-0000-000000000000') {
         QuizService.fetchReadingLogSummary(
@@ -1813,7 +1935,12 @@ class StoryPlayerController extends ChangeNotifier {
           token: appState.authToken,
         ).then((summary) {
           if (summary != null) {
-            activeQuizSummary = summary;
+            final enriched = summary.copyWith(
+              storyId: story.id,
+              storyTitle: story.title,
+            );
+            activeQuizSummary = enriched;
+            appState.mergeRemoteQuizHistory([enriched]);
             notifyListeners();
           }
         });
@@ -1823,10 +1950,7 @@ class StoryPlayerController extends ChangeNotifier {
       if (serverResult.isQuizCompleted) {
         appState.markStoryCompleted(story.id);
         appState.syncCompletedStoriesFromBackend();
-        final childId = appState.effectiveChildProfileId;
-        if (AppConfig.isValidUuid(childId)) {
-          QuizService.fetchChildQuizHistory(childId!, token: appState.authToken);
-        }
+        appState.syncQuizHistoryFromBackend();
       }
 
       notifyListeners();
@@ -1835,6 +1959,22 @@ class StoryPlayerController extends ChangeNotifier {
 
     // Local fallback
     final isCorrect = selectedTabQuizOption == currentQuiz.correctIndex;
+    await appState.recordQuizAnswerLocally(
+      readingLogId: (activeReadingLogId != null &&
+              AppConfig.isValidUuid(activeReadingLogId))
+          ? activeReadingLogId!
+          : 'local-quiz-${story.id}',
+      story: story,
+      storyQuizTemplateId: quizIdToSend,
+      questionText: currentQuiz.questionText,
+      questionPicUrl: currentQuiz.visualClueUrl,
+      options: currentQuiz.options,
+      selectedOptionIndex: selectedTabQuizOption,
+      correctOptionIndex: currentQuiz.correctIndex,
+      isCorrect: isCorrect,
+      responseTimeSeconds: elapsedSeconds,
+      totalQuestions: storyQuizzes.length,
+    );
     final localStars = isCorrect ? currentQuiz.rewardStars : 0;
     if (isCorrect) {
       appState.addStars(localStars);

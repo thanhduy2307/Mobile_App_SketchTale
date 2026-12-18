@@ -58,16 +58,32 @@ class ParentProfileInfo {
   });
 
   factory ParentProfileInfo.fromJson(Map<String, dynamic> json) {
+    final plan = json['subscriptionPlan'] ?? json['SubscriptionPlan'];
+    final planMonthlyCredit = plan is Map
+        ? (plan['monthlyCreditLimit'] ?? plan['MonthlyCreditLimit'])
+        : null;
+    final rawRemaining = json['remainingMonthlyCredit'] ??
+        json['RemainingMonthlyCredit'] ??
+        json['remainingMonthlyCreditLimit'] ??
+        json['RemainingMonthlyCreditLimit'];
+    final rawMonthly = json['monthlyCreditLimit'] ??
+        json['MonthlyCreditLimit'] ??
+        planMonthlyCredit;
+
     return ParentProfileInfo(
-      childProfileLimit: (json['childProfileLimit'] as num?)?.toInt() ?? 1,
+      childProfileLimit:
+          ((json['childProfileLimit'] ?? json['childProfile']) as num?)
+                  ?.toInt() ??
+              1,
       remainingChildProfileLimit:
           (json['remainingChildProfileLimit'] as num?)?.toInt() ?? 1,
-      monthlyCreditLimit: (json['monthlyCreditLimit'] as num?)?.toInt() ?? 500,
-      remainingMonthlyCreditLimit:
-          (json['remainingMonthlyCreditLimit'] as num?)?.toInt() ?? 500,
+      monthlyCreditLimit: (rawMonthly as num?)?.toInt() ?? 500,
+      remainingMonthlyCreditLimit: (rawRemaining as num?)?.toInt() ?? 500,
       canExportStory: json['canExportStory'] == true,
       accessFullStories: json['accessFullStories'] == true,
-      subscriptionTrialPlusPlan: json['subscriptionTrialPlusPlan'] == true,
+      subscriptionTrialPlusPlan:
+          json['subscriptionTrialPlusPlan'] == true ||
+          json['trialPlusPlan'] == true,
     );
   }
 

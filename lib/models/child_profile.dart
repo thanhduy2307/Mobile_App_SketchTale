@@ -2,7 +2,9 @@
 class ChildProfile {
   final String id;
   final String? userId;
+  final String? parentProfileId;
   final String nickName;
+  final bool? gender; // true = Nam (Male), false = Nữ (Female), null = chưa cung cấp
   final String targetAgeGroup;
   final String readingLevel;
   final int dailyTimeLimit;
@@ -17,7 +19,9 @@ class ChildProfile {
   const ChildProfile({
     required this.id,
     this.userId,
+    this.parentProfileId,
     required this.nickName,
+    this.gender,
     this.targetAgeGroup = '1',
     this.readingLevel = 'Cơ bản',
     this.dailyTimeLimit = 45,
@@ -29,6 +33,61 @@ class ChildProfile {
     this.stars = 120,
     this.streakDays = 3,
   });
+
+  /// Chuẩn hóa trường gender từ BE/JSON: true = Nam (male), false = Nữ (female)
+  static bool? parseGender(dynamic value) {
+    if (value == null) return null;
+    if (value is bool) return value;
+    if (value is num) {
+      if (value == 1) return true;
+      if (value == 0) return false;
+      return null;
+    }
+    final lower = value.toString().trim().toLowerCase();
+    if (lower.isEmpty || lower == 'null') return null;
+    if (lower == 'true' ||
+        lower == 'male' ||
+        lower == 'nam' ||
+        lower == 'boy' ||
+        lower == '1') {
+      return true;
+    }
+    if (lower == 'false' ||
+        lower == 'female' ||
+        lower == 'nữ' ||
+        lower == 'nu' ||
+        lower == 'girl' ||
+        lower == '0') {
+      return false;
+    }
+    return null;
+  }
+
+  static const List<String> maleAvatars = [
+    'assets/images/child-avatars/child-01.png',
+    'assets/images/child-avatars/child-03.png',
+    'assets/images/child-avatars/child-05.png',
+    'assets/images/child-avatars/child-07.png',
+    'assets/images/child-avatars/child-09.png',
+    'assets/images/child-avatars/child-11.png',
+  ];
+
+  static const List<String> femaleAvatars = [
+    'assets/images/child-avatars/child-02.png',
+    'assets/images/child-avatars/child-04.png',
+    'assets/images/child-avatars/child-06.png',
+    'assets/images/child-avatars/child-08.png',
+    'assets/images/child-avatars/child-10.png',
+    'assets/images/child-avatars/child-12.png',
+  ];
+
+  /// Chọn ảnh đại diện ổn định theo giới tính & định danh của bé
+  static String avatarForGender(bool isMale, {String seed = ''}) {
+    final pool = isMale ? maleAvatars : femaleAvatars;
+    if (seed.isEmpty) return pool.first;
+    final sum = seed.codeUnits.fold<int>(0, (prev, elem) => prev + elem);
+    return pool[sum % pool.length];
+  }
 
   /// Parse from Backend ChildProfile JSON
   factory ChildProfile.fromJson(Map<String, dynamic> json) {
@@ -64,10 +123,13 @@ class ChildProfile {
       userId: json['userId']?.toString() ??
           json['accountId']?.toString() ??
           json['user_id']?.toString(),
+      parentProfileId: json['parentProfileId']?.toString() ??
+          json['ParentProfileId']?.toString(),
       nickName:
           json['nickName']?.toString() ??
           json['displayName']?.toString() ??
           'Bé Yêu',
+      gender: parseGender(json['gender'] ?? json['Gender']),
       targetAgeGroup: json['targetAgeGroup']?.toString() ?? '1',
       readingLevel: json['readingLevel']?.toString() ?? 'Cơ bản',
       dailyTimeLimit: dailyTime,
@@ -102,6 +164,12 @@ class ChildProfile {
       if (match != null) {
         return 'assets/images/child-avatars/${match.group(0)}.png';
       }
+    }
+
+    // Ưu tiên chọn ảnh đại diện đúng giới tính (male = true -> ảnh bé trai, female = false -> ảnh bé gái)
+    if (gender != null) {
+      final key = id.isNotEmpty ? id : nickName;
+      return avatarForGender(gender!, seed: key);
     }
 
     // Mapping theo tên bé được chọn ở màn đăng nhập hoặc cha mẹ đặt
@@ -141,6 +209,7 @@ class ChildProfile {
   Map<String, dynamic> toUpdateDto() {
     return {
       'nickName': nickName,
+      if (gender != null) 'gender': gender,
       'targetAgeGroup': targetAgeGroup,
       'readingLevel': readingLevel,
       'dailyTimeLimit': dailyTimeLimit,
@@ -154,7 +223,10 @@ class ChildProfile {
   Map<String, dynamic> toJson() {
     return {
       'id': id,
+      if (parentProfileId != null && parentProfileId!.isNotEmpty)
+        'parentProfileId': parentProfileId,
       'nickName': nickName,
+      if (gender != null) 'gender': gender,
       'targetAgeGroup': targetAgeGroup,
       'readingLevel': readingLevel,
       'dailyTimeLimit': dailyTimeLimit,
@@ -170,7 +242,9 @@ class ChildProfile {
   ChildProfile copyWith({
     String? id,
     String? userId,
+    String? parentProfileId,
     String? nickName,
+    bool? gender,
     String? targetAgeGroup,
     String? readingLevel,
     int? dailyTimeLimit,
@@ -185,7 +259,9 @@ class ChildProfile {
     return ChildProfile(
       id: id ?? this.id,
       userId: userId ?? this.userId,
+      parentProfileId: parentProfileId ?? this.parentProfileId,
       nickName: nickName ?? this.nickName,
+      gender: gender ?? this.gender,
       targetAgeGroup: targetAgeGroup ?? this.targetAgeGroup,
       readingLevel: readingLevel ?? this.readingLevel,
       dailyTimeLimit: dailyTimeLimit ?? this.dailyTimeLimit,

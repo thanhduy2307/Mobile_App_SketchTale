@@ -7,6 +7,7 @@ import 'story_quiz_template.dart';
 import 'story_role_template.dart';
 import 'story_animation.dart';
 export 'backend_enums.dart';
+export 'child_daily_usage_log.dart';
 export 'child_profile.dart';
 export 'vocabulary_template.dart';
 export 'story_quiz_template.dart';
@@ -127,18 +128,23 @@ class KidCharacter {
   }
 
   factory KidCharacter.fromJson(Map<String, dynamic> json) {
-    final rawStatus = json['status'] ?? json['characterStatus'];
+    final rawStatus = json['parentApprovalStatus'] ??
+        json['characterStatus'] ??
+        json['status'] ??
+        json['approvalStatus'];
     final CharacterStatus charStatus;
     if (rawStatus != null) {
       charStatus = CharacterStatus.fromValue(rawStatus);
-    } else if (json['isParentApproved'] == true) {
+    } else if (json['isParentApproved'] == true || json['isApproved'] == true || json['parentApproved'] == true) {
       charStatus = CharacterStatus.approved;
     } else {
       charStatus = CharacterStatus.preview;
     }
 
     final bool isApproved = charStatus == CharacterStatus.approved ||
-        json['isParentApproved'] == true;
+        json['isParentApproved'] == true ||
+        json['isApproved'] == true ||
+        json['parentApproved'] == true;
 
     final charId = json['characterId']?.toString() ??
         json['id']?.toString() ??
@@ -218,6 +224,8 @@ class CharacterSlotTemplate {
   final bool flipHorizontal;
   final int status;
   final List<StoryAnimationClip> animationClips;
+  final bool isImageObject;
+  final String? displayLabel;
 
   const CharacterSlotTemplate({
     required this.id,
@@ -233,6 +241,8 @@ class CharacterSlotTemplate {
     this.flipHorizontal = false,
     this.status = 1,
     this.animationClips = const [],
+    this.isImageObject = false,
+    this.displayLabel,
   });
 
   String get fullAssetUrl => AppConfig.resolveImageUrl(assetUrl);
@@ -301,6 +311,8 @@ class CharacterSlotTemplate {
     bool? flipHorizontal,
     int? status,
     List<StoryAnimationClip>? animationClips,
+    bool? isImageObject,
+    String? displayLabel,
   }) {
     return CharacterSlotTemplate(
       id: id ?? this.id,
@@ -316,6 +328,8 @@ class CharacterSlotTemplate {
       flipHorizontal: flipHorizontal ?? this.flipHorizontal,
       status: status ?? this.status,
       animationClips: animationClips ?? this.animationClips,
+      isImageObject: isImageObject ?? this.isImageObject,
+      displayLabel: displayLabel ?? this.displayLabel,
     );
   }
 }
@@ -383,7 +397,14 @@ class StoryPageComposition {
   final double? timelineDurationMs;
   final List<StoryAnimationClip> animationClips;
   final List<CharacterSlotTemplate> slots;
+  final List<CharacterSlotTemplate> imageObjects;
   final Map<String, StorySlotExtensionMeta> slotExtensions;
+  final String backgroundMode;
+  final String? backgroundAssetId;
+  final String? backgroundUrl;
+  final double backgroundScale;
+  final double backgroundOffsetX;
+  final double backgroundOffsetY;
 
   const StoryPageComposition({
     this.rawJson,
@@ -393,7 +414,14 @@ class StoryPageComposition {
     this.timelineDurationMs,
     this.animationClips = const [],
     this.slots = const [],
+    this.imageObjects = const [],
     this.slotExtensions = const {},
+    this.backgroundMode = '',
+    this.backgroundAssetId,
+    this.backgroundUrl,
+    this.backgroundScale = 1.0,
+    this.backgroundOffsetX = 0.0,
+    this.backgroundOffsetY = 0.0,
   });
 
   factory StoryPageComposition.parse(dynamic rawInput, {String fallbackText = ''}) {
@@ -493,8 +521,9 @@ class StoryPageComposition {
       timelineDuration = lastSub.startMs + lastSub.durationMs;
     }
 
-    // 4. Parse assets & slotExtensions từ compositionJson (chứa URL ảnh nhân vật, roleId, tên vai, layer, rotation, anchor của từng trang)
+    // 4. Parse assets & slotExtensions từ compositionJson (chứa URL ảnh nền, ảnh nhân vật, roleId, tên vai, layer, rotation, anchor của từng trang)
     final imageAssetById = <String, ({String url, String name})>{};
+    final imageAssetByIdLower = <String, ({String url, String name})>{};
     if (rawAssets is List) {
       for (final asset in rawAssets) {
         if (asset is Map) {
@@ -504,9 +533,12 @@ class StoryPageComposition {
           final aName = asset['name']?.toString().trim() ?? '';
           if (aId.isNotEmpty &&
               aUrl.isNotEmpty &&
-              aUrl != 'string' &&
+              aUrl.toLowerCase() != 'string' &&
+              aUrl.toLowerCase() != 'null' &&
               (aKind == 'image' || aId.startsWith('role-default:'))) {
-            imageAssetById[aId] = (url: aUrl, name: aName);
+            final info = (url: aUrl, name: aName);
+            imageAssetById[aId] = info;
+            imageAssetByIdLower[aId.toLowerCase()] = info;
           }
         }
       }
@@ -567,6 +599,113 @@ class StoryPageComposition {
             .toList()
         : const <CharacterSlotTemplate>[];
 
+    // 5b. Parse imageObjects (Ảnh phụ đặt trên sân khấu 16:9 theo StoryPageRenderer.jsx)
+    final parsedImageObjects = <CharacterSlotTemplate>[];
+    final rawImageObjects = map['imageObjects'] ?? map['ImageObjects'];
+    if (rawImageObjects is List) {
+      double parseObjNum(dynamic val, double fallback) {
+        if (val is num) return val.toDouble();
+        if (val != null) return double.tryParse(val.toString()) ?? fallback;
+        return fallback;
+      }
+
+      for (final rawObj in rawImageObjects) {
+        if (rawObj is! Map) continue;
+        final obj = Map<String, dynamic>.from(rawObj);
+        final objId = (obj['id'] ?? obj['Id'] ?? '').toString().trim();
+        if (objId.isEmpty) continue;
+        final assetId = (obj['assetId'] ?? obj['AssetId'] ?? '').toString().trim();
+        final matchedAsset =
+            imageAssetById[assetId] ?? imageAssetByIdLower[assetId.toLowerCase()];
+        final directUrl = _cleanText(
+          (obj['url'] ?? obj['assetUrl'] ?? obj['imageUrl'])?.toString() ?? '',
+        );
+        final resolvedUrl = (matchedAsset != null && matchedAsset.url.isNotEmpty)
+            ? matchedAsset.url
+            : directUrl;
+        if (resolvedUrl.isEmpty) continue;
+
+        final rawLayer = obj['layer'] ?? obj['Layer'];
+        final rawFlip = obj['flip'] ?? obj['flipHorizontal'] ?? obj['Flip'];
+        final rawAnchor = (obj['anchor'] ?? obj['Anchor'])?.toString().trim();
+        final rawName = (obj['name'] ?? obj['Name'])?.toString().trim();
+
+        parsedImageObjects.add(
+          CharacterSlotTemplate(
+            id: objId,
+            storyPageId: '',
+            storyRoleTemplateId: null,
+            posX: parseObjNum(obj['x'] ?? obj['posX'], 50.0),
+            posY: parseObjNum(obj['y'] ?? obj['posY'], 50.0),
+            scale: parseObjNum(obj['scale'] ?? obj['Scale'], 1.0),
+            rotation: parseObjNum(obj['rotation'] ?? obj['Rotation'], 0.0),
+            layer: rawLayer is int
+                ? rawLayer
+                : int.tryParse(rawLayer?.toString() ?? '') ?? 1,
+            anchor: (rawAnchor != null && rawAnchor.isNotEmpty)
+                ? rawAnchor
+                : 'center',
+            assetUrl: resolvedUrl,
+            flipHorizontal: rawFlip == true || rawFlip?.toString() == 'true',
+            isImageObject: true,
+            displayLabel: (rawName != null && rawName.isNotEmpty)
+                ? rawName
+                : 'Ảnh phụ',
+          ),
+        );
+      }
+    }
+
+    // 6. Background mode, assetId/url và transform (scale, offsetX, offsetY) từ compositionJson.background của CM
+    String bgMode = '';
+    String? bgAssetId;
+    String? bgUrl;
+    double bgScale = 1.0;
+    double bgOffsetX = 0.0;
+    double bgOffsetY = 0.0;
+    final rawBg = map['background'] ?? map['Background'];
+    if (rawBg is Map) {
+      double parseBgNum(dynamic val, double fallback) {
+        if (val is num) return val.toDouble();
+        if (val != null) return double.tryParse(val.toString()) ?? fallback;
+        return fallback;
+      }
+
+      bgMode =
+          (rawBg['mode'] ?? rawBg['Mode'])?.toString().trim().toLowerCase() ??
+              '';
+      final rawAssetId =
+          (rawBg['assetId'] ?? rawBg['AssetId'])?.toString().trim() ?? '';
+      if (rawAssetId.isNotEmpty && rawAssetId.toLowerCase() != 'null') {
+        bgAssetId = rawAssetId;
+        final matchedAsset =
+            imageAssetById[rawAssetId] ??
+            imageAssetByIdLower[rawAssetId.toLowerCase()];
+        if (matchedAsset != null && matchedAsset.url.isNotEmpty) {
+          bgUrl = matchedAsset.url;
+        }
+      }
+      final directBgUrl = _cleanText(
+        (rawBg['url'] ??
+                rawBg['Url'] ??
+                rawBg['backgroundUrl'] ??
+                rawBg['BackgroundUrl'] ??
+                rawBg['imageUrl'] ??
+                rawBg['ImageUrl'])
+            ?.toString() ??
+            '',
+      );
+      if ((bgUrl == null || bgUrl.isEmpty) &&
+          directBgUrl.isNotEmpty &&
+          !directBgUrl.toLowerCase().contains('story-page-default-background')) {
+        bgUrl = directBgUrl;
+      }
+
+      bgScale = parseBgNum(rawBg['scale'] ?? rawBg['Scale'], 1.0).clamp(1.0, 3.0);
+      bgOffsetX = parseBgNum(rawBg['offsetX'] ?? rawBg['OffsetX'], 0.0).clamp(-100.0, 100.0);
+      bgOffsetY = parseBgNum(rawBg['offsetY'] ?? rawBg['OffsetY'], 0.0).clamp(-100.0, 100.0);
+    }
+
     return StoryPageComposition(
       rawJson: rawJsonStr,
       subtitles: parsedSubtitles,
@@ -575,7 +714,14 @@ class StoryPageComposition {
       timelineDurationMs: timelineDuration,
       animationClips: clips,
       slots: compSlots,
+      imageObjects: parsedImageObjects,
       slotExtensions: parsedSlotExtensions,
+      backgroundMode: bgMode,
+      backgroundAssetId: bgAssetId,
+      backgroundUrl: bgUrl,
+      backgroundScale: bgScale,
+      backgroundOffsetX: bgOffsetX,
+      backgroundOffsetY: bgOffsetY,
     );
   }
 
@@ -602,10 +748,15 @@ class StoryPage {
   final String? characterAction; // e.g. 'sleep', 'patrol', 'dance', 'fly', 'stomp', 'idle'
   final String? characterSpeech; // Lời thoại theo ngữ cảnh trang của nhân vật
   final List<CharacterSlotTemplate> slots;
+  final List<CharacterSlotTemplate> imageObjects;
   final List<StoryAnimationClip> animationClips;
   final List<VocabularyTemplate> vocabularies;
   final List<StoryPageSubtitleItem> subtitles;
   final Map<String, StorySlotExtensionMeta> slotExtensions;
+  final String backgroundMode;
+  final double backgroundScale;
+  final double backgroundOffsetX;
+  final double backgroundOffsetY;
 
   const StoryPage({
     this.id,
@@ -620,10 +771,15 @@ class StoryPage {
     this.characterAction,
     this.characterSpeech,
     this.slots = const [],
+    this.imageObjects = const [],
     this.animationClips = const [],
     this.vocabularies = const [],
     this.subtitles = const [],
     this.slotExtensions = const {},
+    this.backgroundMode = 'native',
+    this.backgroundScale = 1.0,
+    this.backgroundOffsetX = 0.0,
+    this.backgroundOffsetY = 0.0,
   });
 
   /// Lấy câu phụ đề tương ứng với thời điểm phát hiện tại (playheadMs)
@@ -653,10 +809,15 @@ class StoryPage {
     String? characterAction,
     String? characterSpeech,
     List<CharacterSlotTemplate>? slots,
+    List<CharacterSlotTemplate>? imageObjects,
     List<StoryAnimationClip>? animationClips,
     List<VocabularyTemplate>? vocabularies,
     List<StoryPageSubtitleItem>? subtitles,
     Map<String, StorySlotExtensionMeta>? slotExtensions,
+    String? backgroundMode,
+    double? backgroundScale,
+    double? backgroundOffsetX,
+    double? backgroundOffsetY,
   }) {
     return StoryPage(
       id: id ?? this.id,
@@ -671,10 +832,15 @@ class StoryPage {
       characterAction: characterAction ?? this.characterAction,
       characterSpeech: characterSpeech ?? this.characterSpeech,
       slots: slots ?? this.slots,
+      imageObjects: imageObjects ?? this.imageObjects,
       animationClips: animationClips ?? this.animationClips,
       vocabularies: vocabularies ?? this.vocabularies,
       subtitles: subtitles ?? this.subtitles,
       slotExtensions: slotExtensions ?? this.slotExtensions,
+      backgroundMode: backgroundMode ?? this.backgroundMode,
+      backgroundScale: backgroundScale ?? this.backgroundScale,
+      backgroundOffsetX: backgroundOffsetX ?? this.backgroundOffsetX,
+      backgroundOffsetY: backgroundOffsetY ?? this.backgroundOffsetY,
     );
   }
 }
@@ -851,6 +1017,7 @@ class StoryTemplatePage {
   final String rawText;
   final String? audioNarrationUrl;
   final List<CharacterSlotTemplate> slots;
+  final List<CharacterSlotTemplate> imageObjects;
   final List<StoryAnimationClip> animationClips;
   final StoryPageComposition? composition;
 
@@ -862,6 +1029,7 @@ class StoryTemplatePage {
     required this.rawText,
     this.audioNarrationUrl,
     this.slots = const [],
+    this.imageObjects = const [],
     this.animationClips = const [],
     this.composition,
   });
@@ -900,9 +1068,11 @@ class StoryTemplatePage {
         : const <CharacterSlotTemplate>[];
 
     final rawBgStr = rawBg.toString().trim();
-    final cleanBg = (rawBgStr.toLowerCase() == 'string' ||
-            rawBgStr.toLowerCase().endsWith('/string') ||
-            rawBgStr.toLowerCase() == 'null' ||
+    final lowerBg = rawBgStr.toLowerCase();
+    final cleanBg = (lowerBg == 'string' ||
+            lowerBg.endsWith('/string') ||
+            lowerBg == 'null' ||
+            lowerBg.contains('story-page-default-background') ||
             rawBgStr.isEmpty)
         ? ''
         : rawBgStr;
@@ -950,13 +1120,30 @@ class StoryTemplatePage {
 
     final effectiveSlots = parsedSlots.isNotEmpty ? parsedSlots : comp.slots;
 
+    // Giai quyet anh nen dung theo quy tac CM (StoryPageRenderer.jsx):
+    // - mode == 'asset': uu tien anh duoc tham chieu tu compositionJson.assets[background.assetId]
+    // - mode == 'inherit': ke thua anh bia truyen (de rong de toStory/StoryPlayer dung story.coverUrl)
+    // - mode == 'none': khong dung anh nen
+    // - mode == 'native'/legacy: dung BackgroundUrl goc (hoac fallback sang comp.backgroundUrl neu goc la placeholder)
+    final String effectiveBg;
+    if (comp.backgroundMode == 'asset' &&
+        comp.backgroundUrl != null &&
+        comp.backgroundUrl!.isNotEmpty) {
+      effectiveBg = comp.backgroundUrl!;
+    } else if (comp.backgroundMode == 'inherit' ||
+        comp.backgroundMode == 'none') {
+      effectiveBg = '';
+    } else {
+      effectiveBg = cleanBg.isNotEmpty ? cleanBg : (comp.backgroundUrl ?? '');
+    }
+
     return StoryTemplatePage(
       id: idVal.toString(),
       storyTemplateId: storyIdVal.toString(),
       pageNumber: (pageNumVal is num)
           ? pageNumVal.toInt()
           : int.tryParse(pageNumVal.toString()) ?? 1,
-      imageUrl: cleanBg,
+      imageUrl: effectiveBg,
       rawText: effectiveText,
       audioNarrationUrl: finalAudio,
       slots: effectiveSlots,
@@ -1098,11 +1285,6 @@ class StoryTemplate {
   /// Converts this API StoryTemplate into a full interactive Story model
   Story toStory() {
     final themeName = educationTheme?.displayName ?? 'Khám Phá';
-    final cleanDescription = (description.trim().isNotEmpty &&
-            description.trim().toLowerCase() != 'string' &&
-            description.trim().toLowerCase() != 'null')
-        ? description.trim()
-        : '';
     final cleanCover = (coverImageUrl.trim().isNotEmpty &&
             coverImageUrl.trim().toLowerCase() != 'string' &&
             !coverImageUrl.trim().toLowerCase().endsWith('/string') &&
@@ -1113,18 +1295,23 @@ class StoryTemplate {
     final List<StoryPage> storyPages;
     if (pages.isNotEmpty) {
       final basePages = pages.map((p) {
-        final pageImg = (p.imageUrl.isNotEmpty &&
-                !p.imageUrl.toLowerCase().endsWith('/string') &&
-                p.imageUrl.toLowerCase() != 'string' &&
-                p.fullImageUrl.isNotEmpty)
-            ? p.fullImageUrl
-            : cleanCover;
-        final pageText = (p.rawText.isNotEmpty &&
-                p.rawText.toLowerCase() != 'string')
-            ? p.rawText
-            : (cleanDescription.isNotEmpty
-                ? cleanDescription
-                : 'Trang ${p.pageNumber}: Bé hãy cùng khám phá câu chuyện "$title" thật kỳ diệu nhé!');
+        final bgMode = (p.composition?.backgroundMode.isNotEmpty ?? false)
+            ? p.composition!.backgroundMode
+            : 'native';
+        final pageImg = bgMode == 'none'
+            ? ''
+            : ((p.imageUrl.isNotEmpty &&
+                    !p.imageUrl.toLowerCase().endsWith('/string') &&
+                    p.imageUrl.toLowerCase() != 'string' &&
+                    p.fullImageUrl.isNotEmpty)
+                ? p.fullImageUrl
+                : cleanCover);
+        final rawPageText = p.rawText.trim();
+        final pageText = (rawPageText.isNotEmpty &&
+                rawPageText.toLowerCase() != 'string' &&
+                rawPageText.toLowerCase() != 'null')
+            ? rawPageText
+            : '';
         final audioUrl = (p.audioNarrationUrl != null &&
                 !p.audioNarrationUrl!.toLowerCase().endsWith('/string') &&
                 p.audioNarrationUrl!.toLowerCase() != 'string')
@@ -1141,9 +1328,14 @@ class StoryTemplate {
           narratorName: 'Chú Gấu Pô',
           audioNarrationUrl: audioUrl,
           slots: p.slots,
+          imageObjects: p.composition?.imageObjects ?? const [],
           animationClips: p.animationClips,
           subtitles: p.composition?.subtitles ?? const [],
           slotExtensions: p.composition?.slotExtensions ?? const {},
+          backgroundMode: bgMode,
+          backgroundScale: p.composition?.backgroundScale ?? 1.0,
+          backgroundOffsetX: p.composition?.backgroundOffsetX ?? 0.0,
+          backgroundOffsetY: p.composition?.backgroundOffsetY ?? 0.0,
         );
       }).toList();
       basePages.sort((a, b) => a.pageNumber.compareTo(b.pageNumber));

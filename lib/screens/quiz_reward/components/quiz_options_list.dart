@@ -39,6 +39,7 @@ class QuizOptionsList extends StatefulWidget {
 
 class _QuizOptionsListState extends State<QuizOptionsList>
     with TickerProviderStateMixin {
+  int? _answeredIndex;
   int? _shakingIndex;
   late final AnimationController _shakeController;
   late final Animation<double> _shakeAnimation;
@@ -86,6 +87,19 @@ class _QuizOptionsListState extends State<QuizOptionsList>
   }
 
   @override
+  void didUpdateWidget(covariant QuizOptionsList oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.correctIndex != widget.correctIndex ||
+        oldWidget.optionDetails != widget.optionDetails) {
+      _autoNextTimer?.cancel();
+      _answeredIndex = null;
+      _bouncingIndex = null;
+      _shakingIndex = null;
+      _mascotFeedbackMessage = null;
+    }
+  }
+
+  @override
   void dispose() {
     _autoNextTimer?.cancel();
     _shakeController.dispose();
@@ -94,43 +108,44 @@ class _QuizOptionsListState extends State<QuizOptionsList>
   }
 
   void _handleOptionTap(int index) {
-    if (widget.correctSelectedIndex != null) return; // Da tra loi dung
+    if (_answeredIndex != null) return; // Mỗi câu chỉ được trả lời 1 lần duy nhất!
 
     final isCorrect = (index == widget.correctIndex);
 
-    if (isCorrect) {
-      // CHON DUNG:
-      setState(() {
+    setState(() {
+      _answeredIndex = index;
+      if (isCorrect) {
         _bouncingIndex = index;
         _shakingIndex = null;
-        _mascotFeedbackMessage = 'Tuyệt vời! Bé chọn đúng rồi!';
-      });
-      _bounceController.forward(from: 0.0);
-      widget.onSelectOption(index);
-
-      // Tu dong chuyen sang cau tiep theo sau 1.5 giay
-      _autoNextTimer?.cancel();
-      _autoNextTimer = Timer(const Duration(milliseconds: 1500), () {
-        if (mounted) {
-          setState(() {
-            _bouncingIndex = null;
-            _mascotFeedbackMessage = null;
-          });
-          widget.onAutoNext();
-        }
-      });
-    } else {
-      // CHON SAI (Khong khoa o; neu be chon lai van rung va nhac be):
-      final alreadyTried = widget.disabledIndices.contains(index);
-      setState(() {
+        _mascotFeedbackMessage = 'Tuyệt vời! Bé chọn đúng rồi! 🎉';
+      } else {
         _shakingIndex = index;
-        _mascotFeedbackMessage = alreadyTried
-            ? 'Ô này chưa đúng đâu bé ơi, bé hãy thử chọn một đáp án khác nhé!'
-            : 'Ối, thử ô khác xem sao! Bé làm được mà!';
-      });
+        _bouncingIndex = null;
+        _mascotFeedbackMessage = 'Tiếc quá! Đáp án màu xanh mới chính xác nè bé ơi! Cùng cố gắng nhé!';
+      }
+    });
+
+    if (isCorrect) {
+      _bounceController.forward(from: 0.0);
+    } else {
       _shakeController.forward(from: 0.0);
-      widget.onSelectOption(index);
     }
+
+    widget.onSelectOption(index);
+
+    // Tự động chuyển sang câu tiếp theo sau 2.0s để bé nhìn thấy đáp án đúng
+    _autoNextTimer?.cancel();
+    _autoNextTimer = Timer(const Duration(milliseconds: 2000), () {
+      if (mounted) {
+        setState(() {
+          _bouncingIndex = null;
+          _shakingIndex = null;
+          _mascotFeedbackMessage = null;
+          _answeredIndex = null;
+        });
+        widget.onAutoNext();
+      }
+    });
   }
 
   @override
@@ -155,28 +170,35 @@ class _QuizOptionsListState extends State<QuizOptionsList>
 
   Widget _buildOptionCard(int index) {
     final opt = widget.optionDetails[index];
-    final isTriedWrong = widget.disabledIndices.contains(index);
-    final isCorrect = (widget.correctSelectedIndex == index);
+    final hasAnswered = (_answeredIndex != null);
+    final isUserSelected = (_answeredIndex == index);
+    final isCorrectOption = (index == widget.correctIndex);
     final isShaking = (_shakingIndex == index);
     final isBouncing = (_bouncingIndex == index);
 
-    // Xac dinh mau sac theo quy tac Safe-to-Fail UX (khong khoa o khi chon sai)
     Color backgroundColor;
     Color borderColor;
     Color textColor;
 
-    if (isCorrect) {
-      // Dung: Xanh la tuoi ruc ro
-      backgroundColor = const Color(0xFFD1FAE5);
-      borderColor = const Color(0xFF10B981);
-      textColor = const Color(0xFF065F46);
-    } else if (isTriedWrong) {
-      // Da chon sai: Cam nhat nhe nhang, van mo de be co the bam lai
-      backgroundColor = const Color(0xFFFFF7ED);
-      borderColor = const Color(0xFFFED7AA);
-      textColor = AppColors.onSurface;
+    if (hasAnswered) {
+      if (isCorrectOption) {
+        // Đáp án đúng luôn hiện màu xanh lá rực rỡ để bé nhận biết
+        backgroundColor = const Color(0xFFD1FAE5);
+        borderColor = const Color(0xFF10B981);
+        textColor = const Color(0xFF065F46);
+      } else if (isUserSelected) {
+        // Ô bé chọn sai: Hiện màu đỏ cảnh báo nhẹ
+        backgroundColor = const Color(0xFFFEE2E2);
+        borderColor = const Color(0xFFEF4444);
+        textColor = const Color(0xFF991B1B);
+      } else {
+        // Các ô còn lại làm mờ nhẹ
+        backgroundColor = const Color(0xFFF8FAFC);
+        borderColor = const Color(0xFFE2E8F0);
+        textColor = const Color(0xFF94A3B8);
+      }
     } else {
-      // Binh thuong: Trang kem voi vien noi
+      // Bình thường: Trắng kem với viền nổi
       backgroundColor = AppColors.surfaceContainerLowest;
       borderColor = const Color(0xFFE2E8F0);
       textColor = AppColors.onSurface;
@@ -191,63 +213,76 @@ class _QuizOptionsListState extends State<QuizOptionsList>
         border: Border.all(color: borderColor, width: 2.2),
         boxShadow: [
           BoxShadow(
-            color: isCorrect
+            color: (hasAnswered && isCorrectOption)
                 ? const Color(0x3510B981)
                 : const Color(0x10001050),
             offset: const Offset(0, 4),
-            blurRadius: isCorrect ? 10 : 0,
+            blurRadius: (hasAnswered && isCorrectOption) ? 10 : 0,
           ),
         ],
       ),
       child: Row(
         children: [
-          // Huy hieu ben trai: Chi hien bieu tuong dung/sai hoac ky tu A, B, C, D o ben trai
+          // Huy hiệu bên trái: Biểu tượng đúng/sai hoặc ký tự A, B, C, D
           Container(
             width: 36,
             height: 36,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: isCorrect
-                  ? const Color(0xFF10B981)
-                  : (isTriedWrong
-                        ? const Color(0xFFFFEDD5)
-                        : const Color(0xFFFEF3C7)),
+              color: hasAnswered
+                  ? (isCorrectOption
+                      ? const Color(0xFF10B981)
+                      : (isUserSelected
+                          ? const Color(0xFFEF4444)
+                          : const Color(0xFFE2E8F0)))
+                  : const Color(0xFFFEF3C7),
               border: Border.all(
-                color: isCorrect
-                    ? const Color(0xFF059669)
-                    : (isTriedWrong
-                          ? const Color(0xFFFB923C)
-                          : const Color(0xFFF59E0B)),
+                color: hasAnswered
+                    ? (isCorrectOption
+                        ? const Color(0xFF059669)
+                        : (isUserSelected
+                            ? const Color(0xFFDC2626)
+                            : const Color(0xFFCBD5E1)))
+                    : const Color(0xFFF59E0B),
                 width: 1.5,
               ),
             ),
             child: Center(
-              child: isCorrect
-                  ? const Icon(
-                      Icons.check_rounded,
-                      color: Colors.white,
-                      size: 20,
-                    )
-                  : (isTriedWrong
-                        ? const Icon(
-                            Icons.close_rounded,
-                            color: Color(0xFFEA580C),
-                            size: 18,
-                          )
-                        : Text(
-                            opt.letter,
-                            style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w900,
-                              color: Color(0xFF92400E),
-                            ),
-                          )),
+              child: hasAnswered
+                  ? (isCorrectOption
+                      ? const Icon(
+                          Icons.check_rounded,
+                          color: Colors.white,
+                          size: 20,
+                        )
+                      : (isUserSelected
+                          ? const Icon(
+                              Icons.close_rounded,
+                              color: Colors.white,
+                              size: 20,
+                            )
+                          : Text(
+                              opt.letter,
+                              style: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFF94A3B8),
+                              ),
+                            )))
+                  : Text(
+                      opt.letter,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w900,
+                        color: Color(0xFF92400E),
+                      ),
+                    ),
             ),
           ),
 
           const SizedBox(width: 14),
 
-          // Noi dung chu cua dap an (Can giua, tu co gian theo chieu dai)
+          // Nội dung chữ của đáp án (Căn giữa, tự co giãn theo chiều dài)
           Expanded(
             child: Text(
               opt.title.replaceAll(RegExp(r'^[A-D]\.\s*'), ''),
@@ -261,8 +296,45 @@ class _QuizOptionsListState extends State<QuizOptionsList>
             ),
           ),
 
-          // Khoang trong ben phai de giu chu o chinh giua (da bo toan bo icon ben phai)
-          const SizedBox(width: 50),
+          // Nhãn chỉ dẫn bên phải khi đã trả lời
+          if (hasAnswered) ...[
+            const SizedBox(width: 10),
+            if (isCorrectOption)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: isUserSelected ? const Color(0xFF10B981) : const Color(0xFF059669),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  isUserSelected ? 'Chính xác! ⭐' : 'Đáp án đúng nè',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              )
+            else if (isUserSelected)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEF4444),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: const Text(
+                  'Bé đã chọn',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              )
+            else
+              const SizedBox(width: 30),
+          ] else
+            const SizedBox(width: 50),
         ],
       ),
     );

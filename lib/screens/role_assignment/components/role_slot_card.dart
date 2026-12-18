@@ -225,6 +225,36 @@ class RoleSlotCard extends StatelessWidget {
                           ],
                         ),
                         const SizedBox(height: 4),
+                        if (roleTemplate != null &&
+                            roleTemplate!.traitBadges.isNotEmpty) ...[
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 4,
+                            children: roleTemplate!.traitBadges
+                                .map(
+                                  (trait) => Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 7,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFE0F2FE),
+                                      borderRadius: BorderRadius.circular(9999),
+                                    ),
+                                    child: Text(
+                                      trait,
+                                      style: const TextStyle(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: Color(0xFF0369A1),
+                                      ),
+                                    ),
+                                  ),
+                                )
+                                .toList(),
+                          ),
+                          const SizedBox(height: 4),
+                        ],
                         Text(
                           hasChar
                               ? 'Đồng hành xuyên suốt toàn bộ truyện'

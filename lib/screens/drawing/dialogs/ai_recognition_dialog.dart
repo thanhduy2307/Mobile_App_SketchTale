@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../../models/drawing_ai_models.dart';
 import '../../../models/models.dart';
 import '../../../theme/app_theme.dart';
@@ -17,7 +18,8 @@ class AiRecognitionDialog extends StatefulWidget {
     String? childAdditionalIdea,
     List<String>? detectedTags,
     bool isRegenerate,
-  }) onGenerate;
+  })
+  onGenerate;
   final VoidCallback onRedraw;
 
   const AiRecognitionDialog({
@@ -69,7 +71,9 @@ class _AiRecognitionDialogState extends State<AiRecognitionDialog> {
     if (lower.contains('cat') || lower.contains('mèo')) {
       return Icons.pets_rounded;
     }
-    if (lower.contains('dog') || lower.contains('chó') || lower.contains('cún')) {
+    if (lower.contains('dog') ||
+        lower.contains('chó') ||
+        lower.contains('cún')) {
       return Icons.pets_rounded;
     }
     if (lower.contains('bird') || lower.contains('chim')) {
@@ -110,9 +114,9 @@ class _AiRecognitionDialogState extends State<AiRecognitionDialog> {
       elevation: 0,
       insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 24),
       child: Container(
-        width: 460,
-        constraints: const BoxConstraints(maxWidth: 500),
-        padding: const EdgeInsets.all(22),
+        width: 520,
+        constraints: const BoxConstraints(maxWidth: 540),
+        padding: const EdgeInsets.all(24),
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(28),
@@ -142,14 +146,19 @@ class _AiRecognitionDialogState extends State<AiRecognitionDialog> {
                   Expanded(
                     child: Text(
                       'Bé muốn biến hình thành bạn nào?',
-                      style: AppTypography.headlineSm(color: AppColors.onSurface),
+                      style: AppTypography.headlineSm(
+                        color: AppColors.onSurface,
+                      ),
                     ),
                   ),
                   IconButton(
-                    icon: const Icon(Icons.close_rounded, size: 22, color: AppColors.outline),
+                    icon: const Icon(Icons.close_rounded, size: 22, color: Colors.black),
                     onPressed: () => Navigator.of(context).pop(),
                     padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                    constraints: const BoxConstraints(
+                      minWidth: 32,
+                      minHeight: 32,
+                    ),
                     tooltip: 'Đóng',
                   ),
                 ],
@@ -188,7 +197,9 @@ class _AiRecognitionDialogState extends State<AiRecognitionDialog> {
                             border: Border.all(
                               color: isSel
                                   ? const Color(0xFFF59E0B)
-                                  : AppColors.outlineVariant.withValues(alpha: 0.5),
+                                  : AppColors.outlineVariant.withValues(
+                                      alpha: 0.5,
+                                    ),
                               width: isSel ? 2.2 : 1.2,
                             ),
                             boxShadow: isSel
@@ -263,7 +274,7 @@ class _AiRecognitionDialogState extends State<AiRecognitionDialog> {
                                 size: 24,
                                 color: isSel
                                     ? const Color(0xFFD97706)
-                                    : AppColors.outline,
+                                    : const Color(0xFF475569),
                               ),
                             ],
                           ),
@@ -284,7 +295,9 @@ class _AiRecognitionDialogState extends State<AiRecognitionDialog> {
                         ct.name,
                         style: TextStyle(
                           fontSize: 13,
-                          fontWeight: isSel ? FontWeight.bold : FontWeight.normal,
+                          fontWeight: isSel
+                              ? FontWeight.bold
+                              : FontWeight.normal,
                         ),
                       ),
                       selected: isSel,
@@ -300,39 +313,63 @@ class _AiRecognitionDialogState extends State<AiRecognitionDialog> {
                 ),
               const SizedBox(height: 16),
 
-              // 4. Nhập thêm chi tiết phép thuật của bé
+              // 4. Nhập thêm chi tiết phép thuật của bé (to rõ, placeholder tương phản cao)
               Row(
                 children: [
                   const Icon(
                     Icons.auto_fix_high_rounded,
-                    size: 18,
+                    size: 20,
                     color: Color(0xFFD97706),
                   ),
-                  const SizedBox(width: 6),
-                  Text(
-                    'Thêm nét đặc biệt cho bạn nhỏ (nếu bé thích):',
-                    style: AppTypography.labelSm(
-                      color: AppColors.onSurfaceVariant,
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Thêm nét đặc biệt cho bạn nhỏ (nếu bé thích):',
+                      style: AppTypography.labelMd(
+                        color: AppColors.onSurface,
+                      ).copyWith(fontSize: 15.5, fontWeight: FontWeight.w800),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 10),
               TextField(
                 controller: _ideaController,
-                style: AppTypography.bodySm(color: AppColors.onSurface),
+                minLines: 3,
+                maxLines: 4,
+                style: AppTypography.bodyMd(color: AppColors.onSurface).copyWith(
+                  fontSize: 15,
+                  height: 1.45,
+                  fontWeight: FontWeight.w600,
+                ),
                 decoration: InputDecoration(
-                  hintText: 'Ví dụ: Đội mũ hiệp sĩ, đeo ba lô phiêu lưu, có cánh...',
-                  hintStyle: AppTypography.bodySm(color: AppColors.outline),
-                  filled: true,
-                  fillColor: AppColors.surfaceContainerLow,
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 12,
+                  hintText:
+                      'Ví dụ: Đội mũ hiệp sĩ, đeo ba lô phiêu lưu, có cánh...',
+                  hintStyle: const TextStyle(
+                    fontSize: 14.5,
+                    color: Color(0xFF475569),
+                    fontWeight: FontWeight.w500,
+                    height: 1.4,
                   ),
-                  border: OutlineInputBorder(
+                  filled: true,
+                  fillColor: const Color(0xFFFFFDF7),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 14,
+                  ),
+                  enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(16),
-                    borderSide: BorderSide.none,
+                    borderSide: const BorderSide(
+                      color: Color(0xFF94A3B8),
+                      width: 1.5,
+                    ),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    borderSide: const BorderSide(
+                      color: Color(0xFFD97706),
+                      width: 2.0,
+                    ),
                   ),
                 ),
               ),
@@ -350,7 +387,12 @@ class _AiRecognitionDialogState extends State<AiRecognitionDialog> {
                           widget.onRedraw();
                         },
                         style: OutlinedButton.styleFrom(
-                          side: const BorderSide(color: AppColors.outline, width: 1.5),
+                          backgroundColor: const Color(0xFFF8FAFC),
+                          foregroundColor: const Color(0xFF0F172A),
+                          side: const BorderSide(
+                            color: Color(0xFF1E293B),
+                            width: 2.0,
+                          ),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(16),
                           ),
@@ -359,8 +401,8 @@ class _AiRecognitionDialogState extends State<AiRecognitionDialog> {
                           'Vẽ Lại',
                           style: TextStyle(
                             fontSize: 15,
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.onSurface,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF0F172A),
                           ),
                         ),
                       ),
@@ -376,11 +418,14 @@ class _AiRecognitionDialogState extends State<AiRecognitionDialog> {
                           Navigator.of(context).pop();
                           widget.onGenerate(
                             drawingId: widget.analyzeData.drawingId,
-                            originalImageUrl: widget.analyzeData.originalImageUrl,
+                            originalImageUrl:
+                                widget.analyzeData.originalImageUrl,
                             charTypeId: _selectedCharTypeId,
                             charTypeName: _selectedCharTypeName,
-                            standardizedPrompt: widget.analyzeData.standardizedPrompt,
-                            childAdditionalIdea: _ideaController.text.trim().isNotEmpty
+                            standardizedPrompt:
+                                widget.analyzeData.standardizedPrompt,
+                            childAdditionalIdea:
+                                _ideaController.text.trim().isNotEmpty
                                 ? _ideaController.text.trim()
                                 : null,
                             detectedTags: widget.analyzeData.detectedTags,
@@ -389,6 +434,7 @@ class _AiRecognitionDialogState extends State<AiRecognitionDialog> {
                         },
                         style: FilledButton.styleFrom(
                           backgroundColor: AppColors.primaryContainer,
+                          foregroundColor: Colors.black,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(16),
                           ),
@@ -399,16 +445,16 @@ class _AiRecognitionDialogState extends State<AiRecognitionDialog> {
                           children: [
                             Icon(
                               Icons.auto_fix_high_rounded,
-                              size: 18,
-                              color: Colors.white,
+                              size: 19,
+                              color: Colors.black,
                             ),
                             SizedBox(width: 6),
                             Text(
                               'Biến Hình Bạn Nhỏ Này!',
                               style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.white,
+                                fontSize: 15.5,
+                                fontWeight: FontWeight.w900,
+                                color: Colors.black,
                               ),
                             ),
                           ],

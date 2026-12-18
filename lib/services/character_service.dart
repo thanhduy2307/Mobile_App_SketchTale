@@ -83,20 +83,19 @@ class CharacterService {
         return CharacterActionResult.success(msg);
       }
 
-      String errMsg = 'Lỗi máy chủ (${response.statusCode})';
-      try {
-        final decoded = jsonDecode(response.body);
-        if (decoded is Map && decoded['message'] != null) {
-          errMsg = decoded['message'].toString();
-        }
-      } catch (_) {}
-
-      return CharacterActionResult.failure(errMsg);
+      if (kDebugMode) {
+        debugPrint('[CharacterService] Accept failed (${response.statusCode}): ${response.body}');
+      }
+      return CharacterActionResult.failure(
+        'Chưa gửi được nhân vật tới Ba Mẹ lúc này, bé thử bấm lại nhé!',
+      );
     } catch (e) {
       if (kDebugMode) {
         debugPrint('[CharacterService] Exception in acceptCharacterPreview: $e');
       }
-      return CharacterActionResult.failure('Lỗi kết nối khi gửi phê duyệt: $e');
+      return CharacterActionResult.failure(
+        'Mạng đang hơi chập chờn, bé thử gửi lại tới Ba Mẹ nhé!',
+      );
     }
   }
 
@@ -150,20 +149,19 @@ class CharacterService {
         return CharacterActionResult.success(msg);
       }
 
-      String errMsg = 'Lỗi máy chủ (${response.statusCode})';
-      try {
-        final decoded = jsonDecode(response.body);
-        if (decoded is Map && decoded['message'] != null) {
-          errMsg = decoded['message'].toString();
-        }
-      } catch (_) {}
-
-      return CharacterActionResult.failure(errMsg);
+      if (kDebugMode) {
+        debugPrint('[CharacterService] Cancel failed (${response.statusCode}): ${response.body}');
+      }
+      return CharacterActionResult.failure(
+        'Chưa hủy được lúc này, bé thử lại một xíu nhé!',
+      );
     } catch (e) {
       if (kDebugMode) {
         debugPrint('[CharacterService] Exception in cancelCharacterPreview: $e');
       }
-      return CharacterActionResult.failure('Lỗi kết nối khi hủy xem trước: $e');
+      return CharacterActionResult.failure(
+        'Mạng đang hơi chập chờn, bé thử lại nhé!',
+      );
     }
   }
 
@@ -190,17 +188,13 @@ class CharacterService {
         return CharacterActionResult.success('Nhân vật đã được phê duyệt thành công!');
       }
 
-      String errMsg = 'Không thể phê duyệt nhân vật (${response.statusCode})';
-      try {
-        final decoded = jsonDecode(response.body);
-        if (decoded is Map && decoded['message'] != null) {
-          errMsg = decoded['message'].toString();
-        }
-      } catch (_) {}
-
-      return CharacterActionResult.failure(errMsg);
+      return CharacterActionResult.failure(
+        'Chưa thể duyệt nhân vật lúc này, vui lòng thử lại sau nhé!',
+      );
     } catch (e) {
-      return CharacterActionResult.failure('Lỗi kết nối khi duyệt nhân vật: $e');
+      return CharacterActionResult.failure(
+        'Mạng đang hơi chập chờn, vui lòng thử lại sau nhé!',
+      );
     }
   }
 
@@ -227,17 +221,19 @@ class CharacterService {
         return CharacterActionResult.success('Đã từ chối nhân vật thành công!');
       }
 
-      String errMsg = 'Không thể từ chối nhân vật (${response.statusCode})';
-      try {
-        final decoded = jsonDecode(response.body);
-        if (decoded is Map && decoded['message'] != null) {
-          errMsg = decoded['message'].toString();
-        }
-      } catch (_) {}
-
-      return CharacterActionResult.failure(errMsg);
+      if (kDebugMode) {
+        debugPrint('[CharacterService] rejectCharacter failed (${response.statusCode}): ${response.body}');
+      }
+      return CharacterActionResult.failure(
+        'Chưa thể cập nhật nhân vật lúc này, bé thử lại sau nhé!',
+      );
     } catch (e) {
-      return CharacterActionResult.failure('Lỗi kết nối khi từ chối nhân vật: $e');
+      if (kDebugMode) {
+        debugPrint('[CharacterService] Exception rejectCharacter: $e');
+      }
+      return CharacterActionResult.failure(
+        'Mạng đang hơi chập chờn, bé kiểm tra Wi-Fi rồi thử lại nhé!',
+      );
     }
   }
 
@@ -332,19 +328,16 @@ class CharacterService {
         return CharacterActionResult.success(msg);
       }
 
-      String errMsg = 'Lỗi cập nhật tên nhân vật (${response.statusCode})';
-      try {
-        final decoded = jsonDecode(response.body);
-        if (decoded is Map && decoded['message'] != null) {
-          errMsg = decoded['message'].toString();
-        }
-      } catch (_) {}
-      return CharacterActionResult.failure(errMsg);
+      return CharacterActionResult.failure(
+        'Chưa thể đổi tên nhân vật lúc này, bé thử lại sau một chút nhé!',
+      );
     } catch (e) {
       if (kDebugMode) {
         debugPrint('[CharacterService] Exception updateCharacterName: $e');
       }
-      return CharacterActionResult.failure('Lỗi kết nối khi cập nhật tên: $e');
+      return CharacterActionResult.failure(
+        'Mạng đang hơi chập chờn, bé kiểm tra Wi-Fi rồi thử đổi tên lại nhé!',
+      );
     }
   }
 

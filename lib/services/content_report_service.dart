@@ -106,9 +106,13 @@ class ContentReportService {
       if (kDebugMode) {
         debugPrint('[ContentReportService] Error reportContent: $e');
       }
-      return ContentReportResult.failure('Lỗi gửi báo cáo: $e');
+      return ContentReportResult.failure(
+        'Mạng đang hơi chập chờn, bé thử gửi lại sau một xíu nhé!',
+      );
     }
 
-    return ContentReportResult.failure('Không thể gửi báo cáo vi phạm. Vui lòng thử lại sau.');
+    return ContentReportResult.failure(
+      'Chưa gửi được lúc này, bé chờ một xíu rồi thử lại nhé!',
+    );
   }
 }

@@ -4,6 +4,7 @@ import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/app_loading.dart';
+import '../collection/dialogs/completed_story_quiz_preview_sheet.dart';
 import 'components/library_header_card.dart';
 import 'components/library_theme_filter.dart';
 import 'components/story_card.dart';
@@ -68,7 +69,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
             ),
             padding: EdgeInsets.symmetric(
               horizontal: Responsive.horizontalPadding(context),
-              vertical: 12,
+              vertical: 14,
             ),
             child: Center(
               child: ConstrainedBox(
@@ -94,109 +95,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                       onSelectCategory: (cat) => state.setSelectedCategory(cat),
                     ),
 
-                    const SizedBox(height: 20),
-
-                    // 3. Kid-Friendly Library Section Banner (Kho Truyện Kỳ Diệu)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 12,
-                      ),
-                      decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                          colors: [Color(0xFFFFFBEB), Color(0xFFFEF3C7)],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        ),
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(
-                          color: const Color(0xFFFCD34D),
-                          width: 1.2,
-                        ),
-                        boxShadow: const [
-                          BoxShadow(
-                            color: Color(0x0C001050),
-                            offset: Offset(0, 3),
-                            blurRadius: 8,
-                          ),
-                        ],
-                      ),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 44,
-                            height: 44,
-                            decoration: const BoxDecoration(
-                              color: Colors.white,
-                              shape: BoxShape.circle,
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Color(0x14D97706),
-                                  offset: Offset(0, 2),
-                                  blurRadius: 6,
-                                ),
-                              ],
-                            ),
-                            child: const Center(
-                              child: Icon(
-                                Icons.auto_stories_rounded,
-                                color: Color(0xFFD97706),
-                                size: 24,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const Text(
-                                  'Kho Truyện Kỳ Diệu',
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w900,
-                                    color: Color(0xFF92400E),
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  'Mỗi câu chuyện là một thế giới mới đang chờ bé khám phá!',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    color: const Color(0xFFB45309).withValues(alpha: 0.9),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(999),
-                              border: Border.all(
-                                color: const Color(0xFFFCD34D),
-                                width: 1.0,
-                              ),
-                            ),
-                            child: Text(
-                              '${templates.length} truyện',
-                              style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w800,
-                                color: Color(0xFF92400E),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 16),
 
                     // 4. Grid of Story Templates
                     if (state.isLoadingStories && templates.isEmpty)
@@ -218,38 +117,70 @@ class _LibraryScreenState extends State<LibraryScreen> {
                       )
                     else
                       GridView.builder(
+                        padding: EdgeInsets.zero,
                         shrinkWrap: true,
                         physics: const NeverScrollableScrollPhysics(),
                         gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                           crossAxisCount: isTablet ? 3 : 2,
-                          crossAxisSpacing: 12,
+                          crossAxisSpacing: 14,
                           mainAxisSpacing: 14,
-                          childAspectRatio: isTablet ? 0.74 : 0.62,
+                          childAspectRatio: isTablet ? 0.90 : 0.78,
                         ),
                         itemCount: templates.length,
                         itemBuilder: (context, index) {
                           final template = templates[index];
+                          final completed = state.isStoryCompleted(template.id);
                           return StoryCard(
                             template: template,
                             targetAgeGroup: state.currentChildAgeGroup,
-                            onTap: () => StoryOptionsSheet.show(
-                              context,
-                              template: template,
-                              hasCharacters: state.characters.isNotEmpty,
-                              onReadStory: () =>
-                                  _controller.openStoryFromTemplate(
-                                    context,
-                                    state,
-                                    template,
-                                    isOriginalTemplate: true,
-                                  ),
-                              onAssignRoles: () =>
-                                  _controller.openRoleAssignmentForTemplate(
-                                    context,
-                                    state,
-                                    template,
-                                  ),
-                            ),
+                            isCompleted: completed,
+                            onTap: () {
+                              void openOptions() {
+                                StoryOptionsSheet.show(
+                                  context,
+                                  template: template,
+                                  hasCharacters: state.characters.isNotEmpty,
+                                  onReadStory: () =>
+                                      _controller.openStoryFromTemplate(
+                                        context,
+                                        state,
+                                        template,
+                                        isOriginalTemplate: true,
+                                      ),
+                                  onAssignRoles: () =>
+                                      _controller.openRoleAssignmentForTemplate(
+                                        context,
+                                        state,
+                                        template,
+                                      ),
+                                );
+                              }
+
+                              if (completed) {
+                                CompletedStoryQuizPreviewSheet.show(
+                                  context,
+                                  story: template.toStory(),
+                                  appState: state,
+                                  onEnterStory: () =>
+                                      _controller.openStoryFromTemplate(
+                                        context,
+                                        state,
+                                        template,
+                                        isOriginalTemplate: true,
+                                      ),
+                                  onAssignRoles: state.characters.isNotEmpty
+                                      ? () => _controller
+                                          .openRoleAssignmentForTemplate(
+                                            context,
+                                            state,
+                                            template,
+                                          )
+                                      : null,
+                                );
+                              } else {
+                                openOptions();
+                              }
+                            },
                           );
                         },
                       ),

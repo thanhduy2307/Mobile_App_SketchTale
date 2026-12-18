@@ -109,6 +109,8 @@ class _QuizRewardScreenState extends State<QuizRewardScreen>
                     starBounceController: _starBounceController,
                     onBack: () => Navigator.of(context).pop(),
                     isPlayingAudio: _controller.isPlayingAudio,
+                    hasAnsweredCurrentQuestion:
+                        _controller.hasAnsweredCurrentQuestion,
                     onPlayAudio: () => _controller.playQuestionAudio(context, widget.story),
                   ),
 

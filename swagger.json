@@ -5,6 +5,389 @@
         "version": "v1"
     },
     "paths": {
+        "/api/admin/dashboard/overview": {
+            "get": {
+                "tags": [
+                    "AdminDashboard"
+                ],
+                "parameters": [
+                    {
+                        "name": "fromDate",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "format": "date-time"
+                        }
+                    },
+                    {
+                        "name": "toDate",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "format": "date-time"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "text/plain": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DashboardOverviewDto"
+                                }
+                            },
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DashboardOverviewDto"
+                                }
+                            },
+                            "text/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DashboardOverviewDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/dashboard/revenue": {
+            "get": {
+                "tags": [
+                    "AdminDashboard"
+                ],
+                "parameters": [
+                    {
+                        "name": "fromDate",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "format": "date-time"
+                        }
+                    },
+                    {
+                        "name": "toDate",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "format": "date-time"
+                        }
+                    },
+                    {
+                        "name": "groupBy",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "default": "day"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "text/plain": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DashboardRevenueDto"
+                                }
+                            },
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DashboardRevenueDto"
+                                }
+                            },
+                            "text/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DashboardRevenueDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/dashboard/subscriptions": {
+            "get": {
+                "tags": [
+                    "AdminDashboard"
+                ],
+                "parameters": [
+                    {
+                        "name": "fromDate",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "format": "date-time"
+                        }
+                    },
+                    {
+                        "name": "toDate",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "format": "date-time"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "text/plain": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DashboardSubscriptionsDto"
+                                }
+                            },
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DashboardSubscriptionsDto"
+                                }
+                            },
+                            "text/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DashboardSubscriptionsDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/dashboard/users": {
+            "get": {
+                "tags": [
+                    "AdminDashboard"
+                ],
+                "parameters": [
+                    {
+                        "name": "fromDate",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "format": "date-time"
+                        }
+                    },
+                    {
+                        "name": "toDate",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "format": "date-time"
+                        }
+                    },
+                    {
+                        "name": "groupBy",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "default": "day"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "text/plain": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DashboardUsersDto"
+                                }
+                            },
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DashboardUsersDto"
+                                }
+                            },
+                            "text/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DashboardUsersDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/dashboard/stories": {
+            "get": {
+                "tags": [
+                    "AdminDashboard"
+                ],
+                "parameters": [
+                    {
+                        "name": "topLimit",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "format": "int32",
+                            "default": 10
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "text/plain": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DashboardStoriesDto"
+                                }
+                            },
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DashboardStoriesDto"
+                                }
+                            },
+                            "text/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DashboardStoriesDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/dashboard/reading": {
+            "get": {
+                "tags": [
+                    "AdminDashboard"
+                ],
+                "parameters": [
+                    {
+                        "name": "fromDate",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "format": "date-time"
+                        }
+                    },
+                    {
+                        "name": "toDate",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "format": "date-time"
+                        }
+                    },
+                    {
+                        "name": "groupBy",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "default": "day"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "text/plain": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DashboardReadingDto"
+                                }
+                            },
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DashboardReadingDto"
+                                }
+                            },
+                            "text/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DashboardReadingDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/dashboard/ai-credits": {
+            "get": {
+                "tags": [
+                    "AdminDashboard"
+                ],
+                "parameters": [
+                    {
+                        "name": "fromDate",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "format": "date-time"
+                        }
+                    },
+                    {
+                        "name": "toDate",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "format": "date-time"
+                        }
+                    },
+                    {
+                        "name": "groupBy",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "default": "day"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "text/plain": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DashboardAiCreditsDto"
+                                }
+                            },
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DashboardAiCreditsDto"
+                                }
+                            },
+                            "text/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DashboardAiCreditsDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/dashboard/moderation": {
+            "get": {
+                "tags": [
+                    "AdminDashboard"
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "text/plain": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DashboardModerationDto"
+                                }
+                            },
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DashboardModerationDto"
+                                }
+                            },
+                            "text/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DashboardModerationDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/audit-logs": {
             "get": {
                 "tags": [
@@ -1149,6 +1532,239 @@
                 }
             }
         },
+        "/api/child-daily-usage-logs": {
+            "post": {
+                "tags": [
+                    "ChildDailyUsageLog"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RecordDailyUsageDto"
+                            }
+                        },
+                        "text/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RecordDailyUsageDto"
+                            }
+                        },
+                        "application/*+json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RecordDailyUsageDto"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "text/plain": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ChildDailyUsageLogDto"
+                                }
+                            },
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ChildDailyUsageLogDto"
+                                }
+                            },
+                            "text/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ChildDailyUsageLogDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/child-daily-usage-logs/child-profiles/{childProfileId}/today": {
+            "get": {
+                "tags": [
+                    "ChildDailyUsageLog"
+                ],
+                "parameters": [
+                    {
+                        "name": "childProfileId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "text/plain": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ChildDailyUsageLogDto"
+                                }
+                            },
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ChildDailyUsageLogDto"
+                                }
+                            },
+                            "text/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ChildDailyUsageLogDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/child-daily-usage-logs/child-profiles/{childProfileId}/by-date/{logDate}": {
+            "get": {
+                "tags": [
+                    "ChildDailyUsageLog"
+                ],
+                "parameters": [
+                    {
+                        "name": "childProfileId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "logDate",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "text/plain": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ChildDailyUsageLogDto"
+                                }
+                            },
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ChildDailyUsageLogDto"
+                                }
+                            },
+                            "text/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ChildDailyUsageLogDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/child-daily-usage-logs/child-profiles/{childProfileId}": {
+            "get": {
+                "tags": [
+                    "ChildDailyUsageLog"
+                ],
+                "parameters": [
+                    {
+                        "name": "childProfileId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "fromDate",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    },
+                    {
+                        "name": "toDate",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "text/plain": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ChildDailyUsageSummaryDto"
+                                }
+                            },
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ChildDailyUsageSummaryDto"
+                                }
+                            },
+                            "text/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ChildDailyUsageSummaryDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/child-daily-usage-logs/child-profiles/{childProfileId}/reset-daily-limits": {
+            "put": {
+                "tags": [
+                    "ChildDailyUsageLog"
+                ],
+                "parameters": [
+                    {
+                        "name": "childProfileId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "text/plain": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ChildDailyUsageLogDto"
+                                }
+                            },
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ChildDailyUsageLogDto"
+                                }
+                            },
+                            "text/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ChildDailyUsageLogDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/child-profiles": {
             "get": {
                 "tags": [
@@ -1572,6 +2188,347 @@
                                     "items": {
                                         "$ref": "#/components/schemas/ReadingLogQuizSummaryDto"
                                     }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/child-vocabulary-progresses/listen": {
+            "post": {
+                "tags": [
+                    "ChildVocabularyProgress"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RecordVocabularyListenDto"
+                            }
+                        },
+                        "text/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RecordVocabularyListenDto"
+                            }
+                        },
+                        "application/*+json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RecordVocabularyListenDto"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "text/plain": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ChildVocabularyProgressDto"
+                                }
+                            },
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ChildVocabularyProgressDto"
+                                }
+                            },
+                            "text/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ChildVocabularyProgressDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/child-vocabulary-progresses/quiz-attempt": {
+            "post": {
+                "tags": [
+                    "ChildVocabularyProgress"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RecordVocabularyQuizAttemptDto"
+                            }
+                        },
+                        "text/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RecordVocabularyQuizAttemptDto"
+                            }
+                        },
+                        "application/*+json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RecordVocabularyQuizAttemptDto"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "text/plain": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ChildVocabularyProgressDto"
+                                }
+                            },
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ChildVocabularyProgressDto"
+                                }
+                            },
+                            "text/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ChildVocabularyProgressDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/child-vocabulary-progresses/child-profiles/{childProfileId}": {
+            "get": {
+                "tags": [
+                    "ChildVocabularyProgress"
+                ],
+                "parameters": [
+                    {
+                        "name": "childProfileId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "text/plain": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ChildVocabularySummaryDto"
+                                }
+                            },
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ChildVocabularySummaryDto"
+                                }
+                            },
+                            "text/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ChildVocabularySummaryDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/child-vocabulary-progresses/child-profiles/{childProfileId}/vocabularies/{vocabularyTemplateId}": {
+            "get": {
+                "tags": [
+                    "ChildVocabularyProgress"
+                ],
+                "parameters": [
+                    {
+                        "name": "childProfileId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "vocabularyTemplateId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "text/plain": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ChildVocabularyProgressDto"
+                                }
+                            },
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ChildVocabularyProgressDto"
+                                }
+                            },
+                            "text/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ChildVocabularyProgressDto"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/child-vocabulary-progresses/child-profiles/{childProfileId}/stories/{storyTemplateId}": {
+            "get": {
+                "tags": [
+                    "ChildVocabularyProgress"
+                ],
+                "parameters": [
+                    {
+                        "name": "childProfileId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "storyTemplateId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "text/plain": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/ChildVocabularyProgressDto"
+                                    }
+                                }
+                            },
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/ChildVocabularyProgressDto"
+                                    }
+                                }
+                            },
+                            "text/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/ChildVocabularyProgressDto"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/child-vocabulary-progresses/child-profiles/{childProfileId}/story-pages/{storyPageTemplateId}": {
+            "get": {
+                "tags": [
+                    "ChildVocabularyProgress"
+                ],
+                "parameters": [
+                    {
+                        "name": "childProfileId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "storyPageTemplateId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "text/plain": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/ChildVocabularyProgressDto"
+                                    }
+                                }
+                            },
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/ChildVocabularyProgressDto"
+                                    }
+                                }
+                            },
+                            "text/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/ChildVocabularyProgressDto"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/child-vocabulary-progresses/{id}/reset": {
+            "put": {
+                "tags": [
+                    "ChildVocabularyProgress"
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "text/plain": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ChildVocabularyProgressDto"
+                                }
+                            },
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ChildVocabularyProgressDto"
+                                }
+                            },
+                            "text/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ChildVocabularyProgressDto"
                                 }
                             }
                         }
@@ -4413,19 +5370,12 @@
                 ],
                 "parameters": [
                     {
-                        "name": "EduThemeId",
-                        "in": "query",
-                        "schema": {
-                            "type": "string",
-                            "format": "uuid"
-                        }
-                    },
-                    {
                         "name": "id",
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "string"
+                            "type": "string",
+                            "format": "uuid"
                         }
                     }
                 ],
@@ -6252,6 +7202,32 @@
                 },
                 "additionalProperties": false
             },
+            "AiCreditByPeriodItemDto": {
+                "type": "object",
+                "properties": {
+                    "period": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "successfulAiGenerations": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "aiCostAmount": {
+                        "type": "number",
+                        "format": "double"
+                    },
+                    "creditsGranted": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "creditsUsed": {
+                        "type": "integer",
+                        "format": "int32"
+                    }
+                },
+                "additionalProperties": false
+            },
             "AuditLogDto": {
                 "type": "object",
                 "properties": {
@@ -6449,6 +7425,149 @@
                 },
                 "additionalProperties": false
             },
+            "ChildDailyUsageLogDto": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "createBy": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "updatedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "updateBy": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                    },
+                    "childProfileId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "childNickName": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "logDate": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "durationSecond": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "durationMinutes": {
+                        "type": "number",
+                        "format": "double"
+                    },
+                    "characterCreatedCount": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "storyReadCount": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "dailyTimeLimitMinutes": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "remainingTimeLimitMinutes": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "dailyCharacterLimit": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "remainingCharacterLimit": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "isTimeLimitReached": {
+                        "type": "boolean"
+                    },
+                    "isCharacterLimitReached": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string",
+                        "nullable": true
+                    }
+                },
+                "additionalProperties": false
+            },
+            "ChildDailyUsageSummaryDto": {
+                "type": "object",
+                "properties": {
+                    "childProfileId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "childNickName": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "totalActiveDays": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "totalDurationSeconds": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "totalDurationMinutes": {
+                        "type": "number",
+                        "format": "double"
+                    },
+                    "averageDailyDurationMinutes": {
+                        "type": "number",
+                        "format": "double"
+                    },
+                    "totalCharactersCreated": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "totalStoriesRead": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "dailyTimeLimitMinutes": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "remainingTimeLimitMinutes": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "dailyCharacterLimit": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "remainingCharacterLimit": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "dailyLogs": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ChildDailyUsageLogDto"
+                        },
+                        "nullable": true
+                    }
+                },
+                "additionalProperties": false
+            },
             "ChildQuizAnswerDto": {
                 "type": "object",
                 "properties": {
@@ -6523,6 +7642,160 @@
                     "correctOptionIndex": {
                         "type": "integer",
                         "format": "int32"
+                    }
+                },
+                "additionalProperties": false
+            },
+            "ChildVocabularyProgressDto": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "createBy": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "updatedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "updateBy": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                    },
+                    "childProfileId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "vocabularyTemplateId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "storyPageTemplateId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "storyTemplateId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                    },
+                    "storyTitle": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "pageNumber": {
+                        "type": "integer",
+                        "format": "int32",
+                        "nullable": true
+                    },
+                    "wordVi": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "wordEn": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "meaning": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "ipa": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "audioUrlVi": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "audioUrlEn": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "totalListenCount": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "totalQuizAttempts": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "correctAnswersCount": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "wrongAnswersCount": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "accuracyPercentage": {
+                        "type": "number",
+                        "format": "double"
+                    },
+                    "isMastered": {
+                        "type": "boolean"
+                    },
+                    "message": {
+                        "type": "string",
+                        "nullable": true
+                    }
+                },
+                "additionalProperties": false
+            },
+            "ChildVocabularySummaryDto": {
+                "type": "object",
+                "properties": {
+                    "childProfileId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "childNickName": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "totalLearnedVocabularies": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "totalMasteredVocabularies": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "totalListenCount": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "totalQuizAttempts": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "totalCorrectAnswers": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "totalWrongAnswers": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "overallAccuracyPercentage": {
+                        "type": "number",
+                        "format": "double"
+                    },
+                    "vocabularies": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ChildVocabularyProgressDto"
+                        },
+                        "nullable": true
                     }
                 },
                 "additionalProperties": false
@@ -7013,6 +8286,28 @@
                 },
                 "additionalProperties": false
             },
+            "CreditByFeatureItemDto": {
+                "type": "object",
+                "properties": {
+                    "featureKey": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "featureNameVi": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "totalCreditsUsed": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "transactionsCount": {
+                        "type": "integer",
+                        "format": "int32"
+                    }
+                },
+                "additionalProperties": false
+            },
             "CreditCostDto": {
                 "type": "object",
                 "properties": {
@@ -7111,6 +8406,453 @@
                     "description": {
                         "type": "string",
                         "nullable": true
+                    }
+                },
+                "additionalProperties": false
+            },
+            "DashboardAiCreditsDto": {
+                "type": "object",
+                "properties": {
+                    "fromDate": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "toDate": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "groupBy": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "totalAiGenerations": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "successfulAiCharacterGenerations": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "failedAiCharacterGenerations": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "totalAiCostAmount": {
+                        "type": "number",
+                        "format": "double"
+                    },
+                    "totalAiTokensUsed": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "totalCreditsGranted": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "totalCreditsUsed": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "totalCreditsRefunded": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "creditsByFeature": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/CreditByFeatureItemDto"
+                        },
+                        "nullable": true
+                    },
+                    "aiCreditsByTime": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/AiCreditByPeriodItemDto"
+                        },
+                        "nullable": true
+                    }
+                },
+                "additionalProperties": false
+            },
+            "DashboardModerationDto": {
+                "type": "object",
+                "properties": {
+                    "totalContentReports": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "pendingReportsCount": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "processingReportsCount": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "resolvedReportsCount": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "dismissedReportsCount": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "totalHandledReportsCount": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "totalRestrictedKeywords": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "pendingRestrictedKeywordsCount": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "activeRestrictedKeywordsCount": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "totalProhibitedThemes": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "pendingProhibitedThemesCount": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "activeProhibitedThemesCount": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "totalPendingCharactersApprovalCount": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "reportsByStatus": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ReportStatusBreakdownDto"
+                        },
+                        "nullable": true
+                    },
+                    "reportsByTargetType": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ReportTargetBreakdownDto"
+                        },
+                        "nullable": true
+                    }
+                },
+                "additionalProperties": false
+            },
+            "DashboardOverviewDto": {
+                "type": "object",
+                "properties": {
+                    "fromDate": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "toDate": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "previousFromDate": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "previousToDate": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "revenue": {
+                        "$ref": "#/components/schemas/DecimalMetricComparisonDto"
+                    },
+                    "parentsCount": {
+                        "$ref": "#/components/schemas/Int32MetricComparisonDto"
+                    },
+                    "childrenCount": {
+                        "$ref": "#/components/schemas/Int32MetricComparisonDto"
+                    },
+                    "paidParentsCount": {
+                        "$ref": "#/components/schemas/Int32MetricComparisonDto"
+                    },
+                    "storiesCount": {
+                        "$ref": "#/components/schemas/Int32MetricComparisonDto"
+                    },
+                    "readingSessionsCount": {
+                        "$ref": "#/components/schemas/Int32MetricComparisonDto"
+                    },
+                    "creditsUsed": {
+                        "$ref": "#/components/schemas/Int32MetricComparisonDto"
+                    }
+                },
+                "additionalProperties": false
+            },
+            "DashboardReadingDto": {
+                "type": "object",
+                "properties": {
+                    "fromDate": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "toDate": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "groupBy": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "totalReadingSessions": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "completedReadingSessions": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "participatingChildrenCount": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "totalReadDurationSeconds": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "totalReadDurationMinutes": {
+                        "type": "number",
+                        "format": "double"
+                    },
+                    "completionRatePercentage": {
+                        "type": "number",
+                        "format": "double"
+                    },
+                    "totalQuizAnswers": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "correctQuizAnswers": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "quizAccuracyPercentage": {
+                        "type": "number",
+                        "format": "double"
+                    },
+                    "readingByTime": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ReadingByPeriodItemDto"
+                        },
+                        "nullable": true
+                    }
+                },
+                "additionalProperties": false
+            },
+            "DashboardRevenueDto": {
+                "type": "object",
+                "properties": {
+                    "fromDate": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "toDate": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "groupBy": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "totalRevenue": {
+                        "type": "number",
+                        "format": "double"
+                    },
+                    "totalSuccessfulTransactions": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "totalPayingParents": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "revenueByTime": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/RevenueByPeriodItemDto"
+                        },
+                        "nullable": true
+                    },
+                    "revenueByPlan": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/RevenueByPlanItemDto"
+                        },
+                        "nullable": true
+                    }
+                },
+                "additionalProperties": false
+            },
+            "DashboardStoriesDto": {
+                "type": "object",
+                "properties": {
+                    "totalStoryTemplates": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "publishedStoryTemplates": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "draftOrPendingStoryTemplates": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "inactiveStoryTemplates": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "totalPersonalizedStories": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "completedPersonalizedStories": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "inProgressPersonalizedStories": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "storiesByTheme": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/StoryByThemeItemDto"
+                        },
+                        "nullable": true
+                    },
+                    "mostReadStories": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TopReadStoryItemDto"
+                        },
+                        "nullable": true
+                    }
+                },
+                "additionalProperties": false
+            },
+            "DashboardSubscriptionsDto": {
+                "type": "object",
+                "properties": {
+                    "fromDate": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "toDate": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "totalParents": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "totalActivePaidSubscriptions": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "newPurchasesInPeriod": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "renewalsInPeriod": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "planBreakdown": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PlanSubscriptionStatDto"
+                        },
+                        "nullable": true
+                    }
+                },
+                "additionalProperties": false
+            },
+            "DashboardUsersDto": {
+                "type": "object",
+                "properties": {
+                    "fromDate": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "toDate": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "groupBy": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "totalUsers": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "totalParents": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "totalChildren": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "newParentsInPeriod": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "newChildrenInPeriod": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "activeUsersInPeriod": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "usersByRole": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/RoleUserCountDto"
+                        },
+                        "nullable": true
+                    },
+                    "activityByTime": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/UserActivityByPeriodDto"
+                        },
+                        "nullable": true
+                    }
+                },
+                "additionalProperties": false
+            },
+            "DecimalMetricComparisonDto": {
+                "type": "object",
+                "properties": {
+                    "currentPeriod": {
+                        "type": "number",
+                        "format": "double"
+                    },
+                    "previousPeriod": {
+                        "type": "number",
+                        "format": "double"
+                    },
+                    "totalAllTime": {
+                        "type": "number",
+                        "format": "double"
+                    },
+                    "growthPercentage": {
+                        "type": "number",
+                        "format": "double"
                     }
                 },
                 "additionalProperties": false
@@ -7229,6 +8971,28 @@
                 },
                 "additionalProperties": false
             },
+            "Int32MetricComparisonDto": {
+                "type": "object",
+                "properties": {
+                    "currentPeriod": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "previousPeriod": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "totalAllTime": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "growthPercentage": {
+                        "type": "number",
+                        "format": "double"
+                    }
+                },
+                "additionalProperties": false
+            },
             "LoginChildDto": {
                 "type": "object",
                 "properties": {
@@ -7284,6 +9048,40 @@
                 ],
                 "type": "integer",
                 "format": "int32"
+            },
+            "PlanSubscriptionStatDto": {
+                "type": "object",
+                "properties": {
+                    "subscriptionPlanId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "planCode": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "planName": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "price": {
+                        "type": "number",
+                        "format": "double"
+                    },
+                    "currentActiveParentsCount": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "newPurchasesCount": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "renewalsCount": {
+                        "type": "integer",
+                        "format": "int32"
+                    }
+                },
+                "additionalProperties": false
             },
             "ProhibitedThemeDto": {
                 "type": "object",
@@ -7370,6 +9168,48 @@
                     "publishedQuizzesCount": {
                         "type": "integer",
                         "format": "int32"
+                    }
+                },
+                "additionalProperties": false
+            },
+            "ReadingByPeriodItemDto": {
+                "type": "object",
+                "properties": {
+                    "period": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "totalSessions": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "completedSessions": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "participatingChildrenCount": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "readDurationSeconds": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "completionRatePercentage": {
+                        "type": "number",
+                        "format": "double"
+                    },
+                    "totalQuizAnswers": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "correctQuizAnswers": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "quizAccuracyPercentage": {
+                        "type": "number",
+                        "format": "double"
                     }
                 },
                 "additionalProperties": false
@@ -7485,6 +9325,71 @@
                 },
                 "additionalProperties": false
             },
+            "RecordDailyUsageDto": {
+                "type": "object",
+                "properties": {
+                    "childProfileId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                    },
+                    "logDate": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true
+                    },
+                    "addedDurationSeconds": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "addedCharacterCreatedCount": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "addedStoryReadCount": {
+                        "type": "integer",
+                        "format": "int32"
+                    }
+                },
+                "additionalProperties": false
+            },
+            "RecordVocabularyListenDto": {
+                "type": "object",
+                "properties": {
+                    "vocabularyTemplateId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "childProfileId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                    },
+                    "listenIncrement": {
+                        "type": "integer",
+                        "format": "int32"
+                    }
+                },
+                "additionalProperties": false
+            },
+            "RecordVocabularyQuizAttemptDto": {
+                "type": "object",
+                "properties": {
+                    "vocabularyTemplateId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "childProfileId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                    },
+                    "isCorrect": {
+                        "type": "boolean"
+                    }
+                },
+                "additionalProperties": false
+            },
             "RegisterChildDto": {
                 "type": "object",
                 "properties": {
@@ -7538,6 +9443,34 @@
                             "format": "uuid"
                         },
                         "nullable": true
+                    }
+                },
+                "additionalProperties": false
+            },
+            "ReportStatusBreakdownDto": {
+                "type": "object",
+                "properties": {
+                    "status": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "count": {
+                        "type": "integer",
+                        "format": "int32"
+                    }
+                },
+                "additionalProperties": false
+            },
+            "ReportTargetBreakdownDto": {
+                "type": "object",
+                "properties": {
+                    "targetType": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "count": {
+                        "type": "integer",
+                        "format": "int32"
                     }
                 },
                 "additionalProperties": false
@@ -7639,6 +9572,76 @@
                 },
                 "additionalProperties": false
             },
+            "RevenueByPeriodItemDto": {
+                "type": "object",
+                "properties": {
+                    "period": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "revenue": {
+                        "type": "number",
+                        "format": "double"
+                    },
+                    "transactionsCount": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "payingParentsCount": {
+                        "type": "integer",
+                        "format": "int32"
+                    }
+                },
+                "additionalProperties": false
+            },
+            "RevenueByPlanItemDto": {
+                "type": "object",
+                "properties": {
+                    "subscriptionPlanId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "planCode": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "planName": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "planPrice": {
+                        "type": "number",
+                        "format": "double"
+                    },
+                    "totalRevenue": {
+                        "type": "number",
+                        "format": "double"
+                    },
+                    "transactionsCount": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "payingParentsCount": {
+                        "type": "integer",
+                        "format": "int32"
+                    }
+                },
+                "additionalProperties": false
+            },
+            "RoleUserCountDto": {
+                "type": "object",
+                "properties": {
+                    "roleName": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "userCount": {
+                        "type": "integer",
+                        "format": "int32"
+                    }
+                },
+                "additionalProperties": false
+            },
             "SeverityLevel": {
                 "enum": [
                     0,
@@ -7655,6 +9658,36 @@
                     "generatedStoryId": {
                         "type": "string",
                         "format": "uuid"
+                    }
+                },
+                "additionalProperties": false
+            },
+            "StoryByThemeItemDto": {
+                "type": "object",
+                "properties": {
+                    "educationThemeId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "themeNameVi": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "themeNameEn": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "totalTemplatesCount": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "publishedTemplatesCount": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "personalizedStoriesCount": {
+                        "type": "integer",
+                        "format": "int32"
                     }
                 },
                 "additionalProperties": false
@@ -8117,6 +10150,44 @@
                 "type": "integer",
                 "format": "int32"
             },
+            "TopReadStoryItemDto": {
+                "type": "object",
+                "properties": {
+                    "storyTemplateId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "title": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "coverImageUrl": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "themeNameVi": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "totalReadingSessions": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "completedReadingSessions": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "uniqueChildrenReaders": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "totalReadDurationSeconds": {
+                        "type": "integer",
+                        "format": "int32"
+                    }
+                },
+                "additionalProperties": false
+            },
             "UpdateCharTypeDto": {
                 "type": "object",
                 "properties": {
@@ -8507,6 +10578,32 @@
                     "audioUrl": {
                         "type": "string",
                         "nullable": true
+                    }
+                },
+                "additionalProperties": false
+            },
+            "UserActivityByPeriodDto": {
+                "type": "object",
+                "properties": {
+                    "period": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "newParentsCount": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "newChildrenCount": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "activeChildrenCount": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "activeUsersCount": {
+                        "type": "integer",
+                        "format": "int32"
                     }
                 },
                 "additionalProperties": false
